@@ -29,58 +29,63 @@ function calcEMA(arr, p) {
   return e;
 }
 
-function evaluateTriple(c1, c5, c15) {
-  if (!Array.isArray(c1) || !Array.isArray(c5) || !Array.isArray(c15) || c1.length < 30 || c5.length < 25 || c15.length < 25) return null;
+function evaluatePro(c5, c15) {
+  if (!Array.isArray(c5) || !Array.isArray(c15) || c5.length < 35 || c15.length < 30) return null;
 
-  // Usa apenas velas fechadas (descarta a última vela em formação)
-  const closed1 = c1.slice(0, -1);
-  const cl = closed1.map(x => +x[4]), op = closed1.map(x => +x[1]), vols = closed1.map(x => +x[5]);
-  const last = cl[cl.length - 1], lastOp = op[op.length - 1];
-  const livePrice = +c1[c1.length - 1][4];
+  const closed5 = c5.slice(0, -1);
+  const cl5 = closed5.map(x => +x[4]), op5 = closed5.map(x => +x[1]), vols5 = closed5.map(x => +x[5]);
+  const last5 = cl5[cl5.length - 1], lastOp5 = op5[op5.length - 1];
+  const livePrice = +c5[c5.length - 1][4];
 
-  const ema9 = calcEMA(cl.slice(-25), 9), ema21 = calcEMA(cl.slice(-35), 21);
-  const cl5 = c5.slice(0, -1).map(x => +x[4]), trend5Up = cl5[cl5.length - 1] >= calcEMA(cl5.slice(-30), 21);
-  const cl15 = c15.slice(0, -1).map(x => +x[4]), trend15Up = cl15[cl15.length - 1] >= calcEMA(cl15.slice(-30), 21);
+  const ema9_5 = calcEMA(cl5.slice(-25), 9);
+  const ema21_5 = calcEMA(cl5.slice(-35), 21);
+
+  const closed15 = c15.slice(0, -1);
+  const cl15 = closed15.map(x => +x[4]);
+  const ema9_15 = calcEMA(cl15.slice(-25), 9);
+  const ema21_15 = calcEMA(cl15.slice(-30), 21);
+  const trend15Up = cl15[cl15.length - 1] > ema21_15 && ema9_15 > ema21_15;
+  const trend15Down = cl15[cl15.length - 1] < ema21_15 && ema9_15 < ema21_15;
 
   let g = 0, l = 0;
-  for (let i = cl.length - 14; i < cl.length; i++) {
-    const d = cl[i] - cl[i - 1];
+  for (let i = cl5.length - 14; i < cl5.length; i++) {
+    const d = cl5[i] - cl5[i - 1];
     if (d >= 0) g += d; else l -= d;
   }
   const rsi = 100 - (100 / (1 + (l === 0 ? 100 : g / l)));
-  const s20 = cl.slice(-20).reduce((a, b) => a + b, 0) / 20;
-  const std = Math.sqrt(cl.slice(-20).reduce((a, b) => a + (b - s20) ** 2, 0) / 20);
+
+  const s20 = cl5.slice(-20).reduce((a, b) => a + b, 0) / 20;
+  const std = Math.sqrt(cl5.slice(-20).reduce((a, b) => a + (b - s20) ** 2, 0) / 20);
   const bbWidthPct = ((std * 4) / s20) * 100;
 
-  // Filtro 1: Mercado lateralizado
-  if (bbWidthPct < 0.16) {
-    return { direction: 'AGUARDAR', isUp: true, prob: 50, price: livePrice, reasons: ['Mercado lateral (sem força)', 'Aguardando rompimento'] };
+  if (bbWidthPct < 0.25) {
+    return { direction: 'AGUARDAR', isUp: true, prob: 50, price: livePrice, reasons: ['Mercado lateral no 5m (sem força)', 'Aguardando rompimento claro'] };
   }
 
-  // Filtro 2: Trava Tripla de Tendência (15m e 5m precisam concordar)
-  if (trend15Up !== trend5Up) {
-    return { direction: 'AGUARDAR', isUp: true, prob: 50, price: livePrice, reasons: ['15m e 5m em direções opostas', 'Evitando entrada contra tendência'] };
+  if (!trend15Up && !trend15Down) {
+    return { direction: 'AGUARDAR', isUp: true, prob: 50, price: livePrice, reasons: ['Gráfico de 15m indefinido', 'Aguardando alinhamento macro'] };
   }
 
   let sc = 50, rs = new Array();
-  if (trend15Up && trend5Up) { sc += 16; rs.push('15m e 5m alinhados em ALTA'); }
-  else { sc -= 16; rs.push('15m e 5m alinhados em BAIXA'); }
+  if (trend15Up) { sc += 16; rs.push('Tendência Macro 15m em ALTA'); }
+  else { sc -= 16; rs.push('Tendência Macro 15m em BAIXA'); }
 
-  if (ema9 > ema21 && trend15Up) { sc += 10; rs.push('EMA 9 > EMA 21 (1m)'); }
-  else if (ema9 < ema21 && !trend15Up) { sc -= 10; rs.push('EMA 9 < EMA 21 (1m)'); }
+  if (ema9_5 > ema21_5 && trend15Up) { sc += 12; rs.push('EMA 9 > EMA 21 confirmada no 5m'); }
+  else if (ema9_5 < ema21_5 && trend15Down) { sc -= 12; rs.push('EMA 9 < EMA 21 confirmada no 5m'); }
+  else { return { direction: 'AGUARDAR', isUp: true, prob: 50, price: livePrice, reasons: ['5m e 15m divergentes', 'Bloqueado para evitar sinal falso'] }; }
 
-  if (last > lastOp) { sc += 6; rs.push('Última vela fechou positiva'); }
-  else { sc -= 6; rs.push('Última vela fechou negativa'); }
+  if (last5 > lastOp5 && trend15Up) { sc += 6; rs.push('Vela de 5m fechou compradora'); }
+  else if (last5 < lastOp5 && trend15Down) { sc -= 6; rs.push('Vela de 5m fechou vendedora'); }
 
-  if (rsi < 30 && trend15Up) { sc += 10; rs.push(`RSI ${rsi.toFixed(1)} (pullback de compra)`); }
-  else if (rsi > 70 && !trend15Up) { sc -= 10; rs.push(`RSI ${rsi.toFixed(1)} (pullback de venda)`); }
-  else if (rsi > 72 && sc > 50) { sc = 55; rs.push(`Bloqueio: RSI ${rsi.toFixed(1)} esticado no topo`); }
-  else if (rsi < 28 && sc < 50) { sc = 45; rs.push(`Bloqueio: RSI ${rsi.toFixed(1)} esticado no fundo`); }
-  else { rs.push(`RSI equilibrado (${rsi.toFixed(1)})`); }
+  if (rsi < 35 && trend15Up) { sc += 8; rs.push(`RSI 5m em ${rsi.toFixed(1)} (ótimo ponto de compra)`); }
+  else if (rsi > 65 && trend15Down) { sc -= 8; rs.push(`RSI 5m em ${rsi.toFixed(1)} (ótimo ponto de venda)`); }
+  else if (rsi > 74 && sc > 50) { sc = 55; rs.push(`Bloqueio: RSI 5m esticado (${rsi.toFixed(1)})`); }
+  else if (rsi < 26 && sc < 50) { sc = 45; rs.push(`Bloqueio: RSI 5m esticado (${rsi.toFixed(1)})`); }
+  else { rs.push(`RSI 5m saudável (${rsi.toFixed(1)})`); }
 
-  const avgV = vols.slice(-15, -1).reduce((a, b) => a + b, 0) / 14;
-  if (vols[vols.length - 1] > avgV * 1.2) { sc += sc >= 50 ? 6 : -6; rs.push('Volume acima da média'); }
-  else { sc = Math.round(50 + (sc - 50) * 0.7); rs.push('Volume baixo'); }
+  const avgV = vols5.slice(-15, -1).reduce((a, b) => a + b, 0) / 14;
+  if (vols5[vols5.length - 1] > avgV * 1.15) { sc += sc >= 50 ? 6 : -6; rs.push('Volume 5m acima da média'); }
+  else { sc = Math.round(50 + (sc - 50) * 0.75); rs.push('Volume moderado no 5m'); }
 
   sc = Math.max(5, Math.min(95, Math.round(sc)));
   const isUp = sc >= 50, prob = isUp ? sc : 100 - sc;
@@ -90,7 +95,7 @@ function evaluateTriple(c1, c5, c15) {
 async function verifyResults() {
   const now = Date.now();
   for (const sig of serverSignals) {
-    if (sig.status === 'PENDENTE' && now - sig.ts >= 300000) {
+    if (sig.status === 'PENDENTE' && now - sig.ts >= 900000) {
       try {
         const r = await fetch(`${BINANCE_REST}/api/v3/ticker/price?symbol=${sig.symbol}`);
         const d = await r.json();
@@ -100,7 +105,7 @@ async function verifyResults() {
           const won = sig.isUp ? (cur > sig.price) : (cur < sig.price);
           sig.status = won ? 'WIN' : 'LOSS';
           saveSignals();
-          console.log(`[PLACAR 5M] ${sig.pair} (${sig.direction}): ${sig.status} | Ent: ${sig.price} -> Saiu: ${cur}`);
+          console.log(`[PLACAR 15M] ${sig.pair} (${sig.direction}): ${sig.status} | Ent: ${sig.price} -> Saiu: ${cur}`);
         }
       } catch {}
     }
@@ -111,13 +116,12 @@ async function brain() {
   await verifyResults();
   for (const sym of WATCH) {
     try {
-      const [r1, r5, r15] = await Promise.all([
-        fetch(`${BINANCE_REST}/api/v3/klines?symbol=${sym}&interval=1m&limit=40`),
-        fetch(`${BINANCE_REST}/api/v3/klines?symbol=${sym}&interval=5m&limit=35`),
+      const [r5, r15] = await Promise.all([
+        fetch(`${BINANCE_REST}/api/v3/klines?symbol=${sym}&interval=5m&limit=40`),
         fetch(`${BINANCE_REST}/api/v3/klines?symbol=${sym}&interval=15m&limit=35`)
       ]);
-      const ev = evaluateTriple(await r1.json(), await r5.json(), await r15.json());
-      if (ev && ev.prob >= 72 && (!lastNotified[sym] || Date.now() - lastNotified[sym] > 360000)) {
+      const ev = evaluatePro(await r5.json(), await r15.json());
+      if (ev && ev.prob >= 76 && (!lastNotified[sym] || Date.now() - lastNotified[sym] > 900000)) {
         lastNotified[sym] = Date.now();
         const pair = sym.replace('USDT', '/USDT');
         serverSignals.unshift({
@@ -126,14 +130,14 @@ async function brain() {
         });
         if (serverSignals.length > 40) serverSignals.pop();
         saveSignals();
-        console.log(`[SINAL SNIPER] ${pair} -> ${ev.direction} (${ev.prob}%)`);
-        notifyAndroid(`TRADE AI SNIPER: ${pair} (${ev.direction} ${ev.prob}%)`, `Preço: ${ev.price} | ${ev.reasons[0]}`);
+        console.log(`[SINAL PRO 5M+15M] ${pair} -> ${ev.direction} (${ev.prob}%)`);
+        notifyAndroid(`TRADE AI PRO: ${pair} (${ev.direction} ${ev.prob}%)`, `Preço: ${ev.price} | ${ev.reasons[0]}`);
       }
     } catch {}
   }
 }
 
-setInterval(brain, 25000);
+setInterval(brain, 30000);
 setTimeout(brain, 3000);
 
 const server = http.createServer(async (req, res) => {
@@ -184,4 +188,4 @@ function connWS() {
   up.on('error', () => {});
 }
 wss.on('connection', c => { clients.add(c); connWS(); c.on('close', () => clients.delete(c)); });
-server.listen(PORT, () => console.log(`TRADE AI SNIPER (15m+5m+1m + Placar WIN/LOSS) ativo na porta ${PORT}`));
+server.listen(PORT, () => console.log(`TRADE AI PRO (5m + 15m Real) ativo na porta ${PORT}`));
