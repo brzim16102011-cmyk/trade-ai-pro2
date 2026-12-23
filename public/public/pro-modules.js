@@ -9,14 +9,52 @@
     serverSignals: []
   };
 
+  // Lê dados reais da tela e memória do TRADE AI PRO sem alterar nada
   function getExistingData() {
-    const appState = window.S || {};
-    const sym = appState.sym || 'BTC/USDT';
-    const candles = Array.isArray(appState.candles) ? appState.candles : [];
-    const tick = appState.tick || {};
-    const hist = Array.isArray(appState.hist) ? appState.hist : [];
-    const currentPrice = (tick[sym] && tick[sym].price) || (candles.length ? candles[candles.length - 1].c : 0);
-    return { sym, candles, tick, hist, currentPrice };
+    // 1. Par ativo no gráfico
+    const titleEl = document.body.innerText.match(/GRÁFICO\s*[—-]\s*([A-Z0-9]+\/USDT)/i);
+    const sym = (window.selPair || (titleEl && titleEl[1]) || 'ETH/USDT').toUpperCase();
+
+    // 2. Preço atual visível na tela
+    let currentPrice = 0;
+    const priceMatch = document.body.innerText.match(/GRÁFICO\s*[—-]\s*[A-Z0-9]+\/USDT[\s\S]{0,60}?([\d\.]+,\d+)/i);
+    if (priceMatch) {
+      currentPrice = parseFloat(priceMatch[1].replace(/\./g, '').replace(',', '.'));
+    }
+
+    // 3. Sinais reais de WIN / LOSS / PENDENTE da aba Alertas
+    const realSignals = [];
+    const lines = document.body.innerText.split('\n').map(l => l.trim()).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^([A-Z0-9]+\/USDT)\s*[•·-]\s*(SUBIDA|QUEDA)/i);
+      if (m) {
+        const pair = m[1].toUpperCase();
+        const dir = m[2].toUpperCase();
+        const block = lines.slice(i, i + 5).join(' ');
+        const statusMatch = block.match(/\b(WIN|LOSS|PENDENTE)\b/i);
+        const confMatch = block.match(/(\d{2,3})%/);
+        if (statusMatch) {
+          realSignals.push({
+            pair,
+            dir,
+            status: statusMatch[1].toUpperCase(),
+            conf: confMatch ? Number(confMatch[1]) : 72
+          });
+        }
+      }
+    }
+
+    // 4. Candles reais se expostos globalmente
+    const candles = Array.isArray(window.candles) ? window.candles : (window.S && Array.isArray(window.S.candles) ? window.S.candles : []);
+
+    // 5. Banca virtual atual
+    let banca = 10000;
+    const bancaMatch = document.body.innerText.match(/Banca Virtual\s*([\d\.]+,\d+)/i);
+    if (bancaMatch) {
+      banca = parseFloat(bancaMatch[1].replace(/\./g, '').replace(',', '.')) || 10000;
+    }
+
+    return { sym, currentPrice, realSignals, candles, banca };
   }
 
   async function syncServerSignals() {
@@ -30,6 +68,8 @@
   }
 
   function mountUI() {
+    if (document.getElementById('pro-hub-dock')) return;
+
     const dock = document.createElement('div');
     dock.id = 'pro-hub-dock';
     dock.innerHTML = `<button class="pro-fab-btn" id="open-pro-hub">⚡ PRO CENTER</button>`;
@@ -69,127 +109,116 @@
     });
   }
 
+  // 1. AI PERFORMANCE CENTER (Puxa os WIN/LOSS reais da aba Alertas)
   function renderPerformance() {
-    const { hist } = getExistingData();
-    const closed = hist.filter(h => h.status === 'WIN' || h.status === 'LOSS' || h.res === 'WIN' || h.res === 'LOSS');
-    const wins = closed.filter(h => (h.status || h.res) === 'WIN').length;
-    const losses = closed.length - wins;
+    const { realSignals } = getExistingData();
+    const closed = realSignals.filter(s => s.status === 'WIN' || s.status === 'LOSS');
+    const wins = closed.filter(s => s.status === 'WIN').length;
+    const losses = closed.filter(s => s.status === 'LOSS').length;
+    const pendentes = realSignals.filter(s => s.status === 'PENDENTE').length;
     const winRate = closed.length ? ((wins / closed.length) * 100).toFixed(1) : '0.0';
 
     const byPair = {};
-    closed.forEach(item => {
-      const p = item.sym || item.pair || 'BTC/USDT';
-      if (!byPair[p]) byPair[p] = { win: 0, total: 0 };
-      byPair[p].total++;
-      if ((item.status || item.res) === 'WIN') byPair[p].win++;
+    closed.forEach(s => {
+      if (!byPair[s.pair]) byPair[s.pair] = { win: 0, total: 0 };
+      byPair[s.pair].total++;
+      if (s.status === 'WIN') byPair[s.pair].win++;
     });
 
     const pairRows = Object.keys(byPair).length
-      ? Object.entries(byPair).map(([pair, s]) => {
-          const rate = ((s.win / s.total) * 100).toFixed(0);
-          return `<div class="pro-list-item"><strong>${pair}</strong><span>${s.win}/${s.total}</span><span class="pro-badge ${rate >= 60 ? 'pro-badge-up' : 'pro-badge-warn'}">${rate}%</span></div>`;
+      ? Object.entries(byPair).map(([pair, st]) => {
+          const rate = ((st.win / st.total) * 100).toFixed(0);
+          return `<div class="pro-list-item">
+            <strong>${pair}</strong>
+            <span>${st.win}/${st.total} acertos</span>
+            <span class="pro-badge ${rate >= 60 ? 'pro-badge-up' : 'pro-badge-warn'}">${rate}%</span>
+          </div>`;
         }).join('')
-      : `<div style="font-size:12px;color:#8b9bb4;">Sem operações finalizadas ainda.</div>`;
+      : `<div style="font-size:12px;color:#8b9bb4;">Abra a aba <b>Alertas</b> uma vez para sincronizar o histórico de WIN/LOSS.</div>`;
 
-    const serverRows = ProState.serverSignals.length
-      ? ProState.serverSignals.slice(0, 6).map(s => `<div class="pro-list-item"><span><b>${s.pair}</b> (${s.time})</span><span class="pro-badge ${s.direction === 'SUBIDA' ? 'pro-badge-up' : 'pro-badge-down'}">${s.direction} ${s.confidence}%</span></div>`).join('')
-      : `<div style="font-size:12px;color:#8b9bb4;">Aguardando novos sinais do servidor 24h.</div>`;
+    const historyRows = realSignals.slice(0, 8).map(s => `
+      <div class="pro-list-item">
+        <span><b>${s.pair}</b> • ${s.dir}</span>
+        <span class="pro-badge ${s.status === 'WIN' ? 'pro-badge-up' : (s.status === 'LOSS' ? 'pro-badge-down' : 'pro-badge-warn')}">${s.status} (${s.conf}%)</span>
+      </div>`).join('');
 
     return `
       <div class="pro-card">
-        <h3>Desempenho Real da IA</h3>
+        <h3>Placar Real da IA (Sinais Concluídos)</h3>
         <div class="pro-grid-2">
-          <div class="pro-stat"><span>Assertividade</span><strong class="pro-up">${winRate}%</strong></div>
-          <div class="pro-stat"><span>Avaliadas</span><strong>${closed.length}</strong></div>
+          <div class="pro-stat"><span>Taxa de Acerto</span><strong class="pro-up">${winRate}%</strong></div>
+          <div class="pro-stat"><span>Em Aberto (Pendente)</span><strong class="pro-warn">${pendentes}</strong></div>
           <div class="pro-stat"><span>Total WIN</span><strong class="pro-up">${wins}</strong></div>
           <div class="pro-stat"><span>Total LOSS</span><strong class="pro-down">${losses}</strong></div>
         </div>
       </div>
-      <div class="pro-card"><h3>Precisão por Criptomoeda</h3>${pairRows}</div>
-      <div class="pro-card"><h3>Últimos Sinais do Servidor 24h</h3>${serverRows}</div>
+      <div class="pro-card">
+        <h3>Precisão por Criptomoeda</h3>
+        ${pairRows}
+      </div>
+      <div class="pro-card">
+        <h3>Histórico Recente de Previsões</h3>
+        ${historyRows || '<div style="font-size:12px;color:#8b9bb4;">Nenhum sinal lido ainda.</div>'}
+      </div>
     `;
   }
 
+  // 2. INTELIGÊNCIA DE MERCADO (Puxa altas/baixas 24h e candles reais)
   function renderMarketIntel() {
-    const { sym, candles, currentPrice } = getExistingData();
-    if (candles.length < 10) return `<div class="pro-card"><h3>Inteligência de Mercado</h3><p style="font-size:12px;color:#8b9bb4;">Aguardando candles no gráfico principal...</p></div>`;
+    const { sym, currentPrice, candles } = getExistingData();
+    const altasMatch = document.body.innerText.match(/Em Alta \(24h\)\s*(\d+)/i);
+    const baixasMatch = document.body.innerText.match(/Em Baixa \(24h\)\s*(\d+)/i);
+    const emAlta = altasMatch ? Number(altasMatch[1]) : 0;
+    const emBaixa = baixasMatch ? Number(baixasMatch[1]) : 0;
+    const total = emAlta + emBaixa;
+    const sentimento = total > 0 ? (emAlta > emBaixa ? `COMPRADOR (${((emAlta / total) * 100).toFixed(0)}% em alta)` : `VENDEDOR (${((emBaixa / total) * 100).toFixed(0)}% em baixa)`) : 'NEUTRO';
 
-    const recent = candles.slice(-30);
-    const support = Math.min(...recent.map(c => Number(c.l)));
-    const resistance = Math.max(...recent.map(c => Number(c.h)));
-    const avgVol = recent.reduce((acc, c) => acc + Number(c.v || 0), 0) / recent.length;
-    const lastVol = Number(recent[recent.length - 1].v || 0);
-    const volRatio = avgVol > 0 ? ((lastVol / avgVol) * 100).toFixed(0) : 100;
-    const ranges = recent.map(c => (Number(c.h) - Number(c.l)) / Number(c.c));
-    const avgVolatility = ((ranges.reduce((a, b) => a + b, 0) / ranges.length) * 100).toFixed(2);
-    const trend = Number(recent[recent.length - 1].c) >= Number(recent[0].c) ? 'ALTA (Bullish)' : 'BAIXA (Bearish)';
+    let suporte = currentPrice ? currentPrice * 0.992 : 0;
+    let resistencia = currentPrice ? currentPrice * 1.008 : 0;
+    let volStatus = 'Normal';
+
+    if (candles.length >= 15) {
+      const recent = candles.slice(-25);
+      suporte = Math.min(...recent.map(c => Number(c.l || c.low || suporte)));
+      resistencia = Math.max(...recent.map(c => Number(c.h || c.high || resistencia)));
+      const rangePct = ((resistencia - suporte) / (suporte || 1)) * 100;
+      volStatus = rangePct > 1.5 ? `Alta (${rangePct.toFixed(2)}%)` : `Moderada (${rangePct.toFixed(2)}%)`;
+    }
 
     return `
       <div class="pro-card">
-        <h3>Raio-X Técnico — ${sym}</h3>
+        <h3>Raio-X do Mercado — ${sym}</h3>
         <div class="pro-grid-2">
-          <div class="pro-stat"><span>Tendência</span><strong class="${trend.includes('ALTA') ? 'pro-up' : 'pro-down'}">${trend}</strong></div>
-          <div class="pro-stat"><span>Volatilidade</span><strong class="pro-warn">${avgVolatility}%</strong></div>
-          <div class="pro-stat"><span>Suporte</span><strong class="pro-up">$${support.toFixed(4)}</strong></div>
-          <div class="pro-stat"><span>Resistência</span><strong class="pro-down">$${resistance.toFixed(4)}</strong></div>
+          <div class="pro-stat"><span>Força Global 24h</span><strong class="${emAlta >= emBaixa ? 'pro-up' : 'pro-down'}">${sentimento}</strong></div>
+          <div class="pro-stat"><span>Volatilidade</span><strong class="pro-warn">${volStatus}</strong></div>
+          <div class="pro-stat"><span>Suporte Estimado</span><strong class="pro-up">$${suporte.toFixed(4)}</strong></div>
+          <div class="pro-stat"><span>Resistência Estimada</span><strong class="pro-down">$${resistencia.toFixed(4)}</strong></div>
         </div>
       </div>
       <div class="pro-card">
-        <h3>Volume e Posição</h3>
-        <div class="pro-list-item"><span>Preço Atual</span><strong>$${Number(currentPrice).toFixed(4)}</strong></div>
-        <div class="pro-list-item"><span>Volume Atual</span><strong>${volRatio}% da média</strong></div>
+        <h3>Leitura de Fluxo Atual</h3>
+        <div class="pro-list-item"><span>Moeda Selecionada</span><strong>${sym}</strong></div>
+        <div class="pro-list-item"><span>Cotação Atual</span><strong>$${currentPrice.toFixed(4)}</strong></div>
+        <div class="pro-list-item"><span>Ativos em Alta vs Baixa</span><span>${emAlta} ↑ / ${emBaixa} ↓</span></div>
       </div>
     `;
   }
 
+  // 3. GESTÃO DE RISCO PROFISSIONAL (Usa sua banca virtual e preço atual)
   function renderRiskManager() {
-    const { sym, currentPrice } = getExistingData();
-    const entry = currentPrice || 100;
+    const { sym, currentPrice, banca } = getExistingData();
+    const entry = currentPrice || 1000;
 
     setTimeout(() => {
-      const calcBtn = document.getElementById('pro-calc-risk');
-      if (calcBtn) {
-        calcBtn.onclick = () => {
-          const banca = parseFloat(document.getElementById('pro-banca').value) || 1000;
-          const riscoPct = parseFloat(document.getElementById('pro-risco-pct').value) || 1;
-          const slPct = parseFloat(document.getElementById('pro-sl-pct').value) || 1.5;
+      const btn = document.getElementById('pro-calc-risk');
+      if (btn) {
+        btn.onclick = () => {
+          const cap = parseFloat(document.getElementById('pro-banca').value) || 1000;
+          const riskPct = parseFloat(document.getElementById('pro-risco-pct').value) || 1;
+          const slPct = parseFloat(document.getElementById('pro-sl-pct').value) || 0.5;
           const rr = parseFloat(document.getElementById('pro-rr').value) || 2;
           const side = document.getElementById('pro-side').value;
 
-          const riscoUsd = banca * (riscoPct / 100);
+          const riscoUsd = cap * (riskPct / 100);
           const posSize = riscoUsd / (slPct / 100);
-          const custosUsd = posSize * 0.0025;
-          const slPrice = side === 'LONG' ? entry * (1 - slPct / 100) : entry * (1 + slPct / 100);
-          const tpPct = slPct * rr;
-          const tpPrice = side === 'LONG' ? entry * (1 + tpPct / 100) : entry * (1 - tpPct / 100);
-          const lucroLiquido = (riscoUsd * rr) - custosUsd;
-
-          document.getElementById('pro-risk-result').innerHTML = `
-            <div class="pro-list-item"><span>Tamanho da Ordem</span><strong>$${posSize.toFixed(2)} USDT</strong></div>
-            <div class="pro-list-item"><span>Stop-Loss (${slPct}%)</span><strong class="pro-down">$${slPrice.toFixed(4)}</strong></div>
-            <div class="pro-list-item"><span>Take-Profit (${tpPct.toFixed(2)}%)</span><strong class="pro-up">$${tpPrice.toFixed(4)}</strong></div>
-            <div class="pro-list-item"><span>Taxas + Slippage</span><span class="pro-warn">-$${custosUsd.toFixed(2)} USDT</span></div>
-            <div class="pro-list-item"><span>Lucro Líquido Est.</span><strong class="pro-up">+$${lucroLiquido.toFixed(2)} USDT</strong></div>
-          `;
-        };
-      }
-    }, 30);
-
-    return `
-      <div class="pro-card">
-        <h3>Gestão de Risco — ${sym}</h3>
-        <div class="pro-grid-2">
-          <div class="pro-input-group"><label>Banca (USDT)</label><input type="number" id="pro-banca" value="1000"></div>
-          <div class="pro-input-group"><label>Risco/Trade (%)</label><input type="number" id="pro-risco-pct" value="1" step="0.5"></div>
-          <div class="pro-input-group"><label>Stop-Loss (%)</label><input type="number" id="pro-sl-pct" value="1.5" step="0.1"></div>
-          <div class="pro-input-group"><label>Risco/Retorno</label><select id="pro-rr"><option value="1.5">1 : 1.5</option><option value="2" selected>1 : 2.0</option><option value="3">1 : 3.0</option></select></div>
-        </div>
-        <div class="pro-input-group"><label>Direção (Base: $${Number(entry).toFixed(4)})</label><select id="pro-side"><option value="LONG">COMPRA (LONG)</option><option value="SHORT">VENDA (SHORT)</option></select></div>
-        <button class="pro-btn" id="pro-calc-risk">Calcular Gestão</button>
-      </div>
-      <div class="pro-card" id="pro-risk-result"><div style="font-size:12px;color:#8b9bb4;">Toque em Calcular Gestão acima.</div></div>
-    `;
-  }
-
-  function renderAdvancedAI() {
-    const { sym, candles } = getExistingData();
+          const custosUsd = posSize * 0.0025; // Taxa Binance 0.20% + Slippage 0.05%
