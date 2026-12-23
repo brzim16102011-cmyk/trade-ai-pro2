@@ -6,7 +6,7 @@
   <title>TRADE AI PRO</title>
   <link rel="manifest" href="/manifest.json">
   <style>
-    :root{--bg:#0a0f1a;--panel:#0f1726;--panel2:#131d30;--line:#1c2740;--text:#e7ecf5;--muted:#7b8ab0;--up:#2fd17c;--down:#ff5470;--acc:#4f8cff;--warn:#f5b942}
+    :root{--bg:#0a0f1a;--panel:#0f1726;--panel2:#131d30;--line:#1c2740;--text:#e7ecf5;--muted:#7b8ab0;--up:#2fd17c;--down:#ff5470;--acc:#4f8cff;--warn:#f5b942;--bnb:#f3ba2f}
     *{box-sizing:border-box;margin:0;padding:0}
     body{background:var(--bg);color:var(--text);font:400 14px/1.4 system-ui,sans-serif;padding-bottom:72px}
     header{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 14px;position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center}
@@ -30,6 +30,7 @@
     button.active{background:var(--acc);border-color:var(--acc);color:#fff}
     button.bup{background:var(--up);border-color:var(--up);color:#051b11;flex:1;padding:11px;font-size:13px}
     button.bdown{background:var(--down);border-color:var(--down);color:#fff;flex:1;padding:11px;font-size:13px}
+    button.bbnb{background:var(--bnb);border-color:var(--bnb);color:#0b0e11;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px}
     canvas{width:100%;height:230px;background:#080c15;border-radius:8px;border:1px solid var(--line);display:block}
     .pwrap{background:#080c15;height:12px;border-radius:99px;overflow:hidden;margin:8px 0;border:1px solid var(--line)}
     .pbar{height:100%;width:50%;background:var(--acc);transition:.3s}
@@ -37,7 +38,8 @@
     nav{position:fixed;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--line);display:flex;z-index:30;padding:5px}
     nav button{flex:1;background:transparent;border:none;color:var(--muted);font-size:11px;padding:8px 2px}
     nav button.active{background:var(--panel2);color:var(--acc)}
-    .item{padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+    .item{padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .calc-res{background:#080c15;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   </style>
 </head>
 <body>
@@ -55,11 +57,17 @@
       <div class="sbox"><div class="muted" style="font-size:11px">Em Baixa (24h)</div><div id="statDown" class="sval down">0</div></div>
     </div>
     <div class="card">
-      <div class="ctitle"><span>Gráfico — <strong id="dashPair" style="color:var(--text)">BTC/USDT</strong></span><span id="dashPrice" style="font-weight:700">--</span></div>
+      <div class="ctitle">
+        <span>Gráfico — <strong id="dashPair" style="color:var(--text)">BTC/USDT</strong></span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span id="dashPrice" style="font-weight:700">--</span>
+          <button class="bbnb" style="padding:3px 7px;font-size:10px" onclick="openBinance(selPair)">Binance</button>
+        </div>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <div id="tfBar" style="display:flex;gap:6px">
-          <button class="active" onclick="changeTf('1m',this)">1m</button>
-          <button onclick="changeTf('5m',this)">5m</button>
+          <button onclick="changeTf('1m',this)">1m</button>
+          <button class="active" onclick="changeTf('5m',this)">5m</button>
           <button onclick="changeTf('15m',this)">15m</button>
           <button onclick="changeTf('1h',this)">1h</button>
         </div>
@@ -75,9 +83,16 @@
       <table><thead><tr><th>Par</th><th class="num">Preço</th><th class="num">24h</th></tr></thead><tbody id="mainTable"></tbody></table>
     </div>
   </section>
+
   <section id="tab-ia" class="tab">
     <div class="card">
-      <div class="ctitle"><span>Probabilidade (<span id="iaTf">1m</span>)</span><div style="display:flex;gap:6px;align-items:center"><button id="btnMode" onclick="toggleMode()" style="padding:3px 7px;font-size:10px">Modo: Conservador (82%)</button><span id="iaPair" class="badge">BTC/USDT</span></div></div>
+      <div class="ctitle">
+        <span>Análise Pro (<span id="iaTf">5m</span> + 15m)</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="btnMode" onclick="toggleMode()" style="padding:3px 7px;font-size:10px">Filtro: 76%</button>
+          <span id="iaPair" class="badge">BTC/USDT</span>
+        </div>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div id="iaDir" style="font-size:20px;font-weight:700">Analisando...</div>
         <div id="iaProb" style="font-size:22px;font-weight:700;color:var(--acc)">50%</div>
@@ -85,157 +100,33 @@
       <div class="pwrap"><div id="iaBar" class="pbar"></div></div>
       <div id="iaReasons" style="font-size:12px;line-height:1.5"></div>
       <div style="margin-top:10px;display:flex;gap:8px">
-        <button class="bup" onclick="quickSim('COMPRA')">Simular COMPRA</button>
-        <button class="bdown" onclick="quickSim('VENDA')">Simular VENDA</button>
+        <button class="bbnb" style="flex:1;padding:11px;font-size:13px" onclick="openBinance(selPair)">Operar na Binance</button>
+        <button onclick="switchTab('sim')" style="padding:11px">Calcular Risco</button>
       </div>
     </div>
-    <div class="card"><div class="ctitle"><span>Scanner Multi-Confluência</span><span class="badge">1M + 5M</span></div><div id="scannerList" class="muted">Escaneando...</div></div>
+    <div class="card"><div class="ctitle"><span>Scanner Multi-Confluência</span><span class="badge">5M + 15M</span></div><div id="scannerList" class="muted">Escaneando pares...</div></div>
   </section>
+
   <section id="tab-sim" class="tab">
-    <div class="g2">
-      <div class="sbox"><div class="muted" style="font-size:11px">Banca Virtual</div><div id="simBal" class="sval">10.000,00</div></div>
-      <div class="sbox"><div class="muted" style="font-size:11px">Lucro/Prejuízo</div><div id="simPnl" class="sval">0,00</div></div>
+    <div style="display:flex;gap:6px">
+      <button id="btnModeReal" class="active" style="flex:1" onclick="setCalcMode('real')">Calculadora Banca Real</button>
+      <button id="btnModeSim" style="flex:1" onclick="setCalcMode('sim')">Simulador Virtual</button>
     </div>
-    <div class="card">
-      <div class="ctitle"><span>Nova Ordem — <strong id="simPairTitle">BTC/USDT</strong></span><span class="badge">FICTÍCIO</span></div>
+
+    <div id="box-real" class="card">
+      <div class="ctitle"><span>Gestão de Risco — <strong id="realPairTitle" style="color:var(--text)">BTC/USDT</strong></span><span class="badge up">CONTA REAL</span></div>
       <div class="g2" style="margin-bottom:8px">
-        <div><label class="muted" style="font-size:11px">Par</label><select id="simSel" onchange="selectPair(this.value)"></select></div>
-        <div><label class="muted" style="font-size:11px">Valor (USDT)</label><input id="simAmt" type="number" value="100"></div>
+        <div><label class="muted" style="font-size:11px">Par na Binance</label><select id="realSel" onchange="selectPair(this.value)"></select></div>
+        <div><label class="muted" style="font-size:11px">Sua Banca Total (USDT)</label><input id="realBank" type="number" value="100" oninput="calcRealRisk()"></div>
       </div>
-      <div class="g2" style="margin-bottom:8px"><div><label class="muted" style="font-size:11px">Take Profit (% Lucro)</label><input id="simTp" type="number" value="1.0" step="0.1"></div><div><label class="muted" style="font-size:11px">Stop Loss (% Perda)</label><input id="simSl" type="number" value="0.5" step="0.1"></div></div>
-      <div style="display:flex;gap:8px">
-        <button class="bup" onclick="openTrade('COMPRA')">COMPRAR (Subida)</button>
-        <button class="bdown" onclick="openTrade('VENDA')">VENDER (Queda)</button>
+      <div class="g2" style="margin-bottom:8px">
+        <div><label class="muted" style="font-size:11px">Risco Máx. por Trade (%)</label><input id="realRiskPct" type="number" value="2.0" step="0.5" oninput="calcRealRisk()"></div>
+        <div><label class="muted" style="font-size:11px">Stop Loss Técnico (%)</label><input id="realSlPct" type="number" value="1.0" step="0.1" oninput="calcRealRisk()"></div>
       </div>
-    </div>
-    <div class="card"><div class="ctitle"><span>Posições Abertas</span><span id="openCnt" class="badge">0</span></div><div id="openList" class="muted">Nenhuma aberta.</div></div>
-    <div class="card"><div class="ctitle"><span>Histórico Simulado</span><button onclick="resetSim()">Zerar</button></div><div id="closedList" class="muted">Sem histórico.</div></div>
-  </section>
-  <section id="tab-alert" class="tab">
-    <div class="card">
-      <div class="ctitle"><span>Alerta de Preço</span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px">
-        <select id="alPair"></select>
-        <select id="alCond"><option value="above">Acima</option><option value="below">Abaixo</option></select>
-        <input id="alVal" type="number" step="any" placeholder="Valor">
-        <button onclick="addAlert()">+</button>
+      <div class="g2" style="margin-bottom:8px">
+        <div><label class="muted" style="font-size:11px">Alvo Take Profit (%)</label><input id="realTpPct" type="number" value="2.0" step="0.1" oninput="calcRealRisk()"></div>
+        <div><label class="muted" style="font-size:11px">Direção do Sinal</label><select id="realSide" onchange="calcRealRisk()"><option value="COMPRA">COMPRA (Long)</option><option value="VENDA">VENDA (Short)</option></select></div>
       </div>
-      <div id="alList" style="margin-top:8px"></div>
-    </div>
-    <div class="card"><div class="ctitle"><span>Avisos da IA (Servidor 24h)</span><button onclick="clearLogs()">Limpar</button></div><div id="aiLogs" class="muted">Nenhum aviso ainda.</div></div>
-  </section>
-</main>
-<nav>
-  <button class="active" onclick="switchTab('dash',this)">Dashboard</button>
-  <button onclick="switchTab('ia',this)">Assistente IA</button>
-  <button onclick="switchTab('sim',this)">Simulador</button>
-  <button onclick="switchTab('alert',this)">Alertas</button>
-</nav>
-<script>
-const PAIRS=['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','AVAXUSDT'];
-let selPair='BTCUSDT',selTf='1m',audioOn=true,tickers=new Map(),candles=new Array();
-let sim=JSON.parse(localStorage.getItem('tai_sim')||'null')||{bal:10000,open:new Array(),closed:new Array()};
-let alerts=JSON.parse(localStorage.getItem('tai_al')||'null')||new Array();
-let logs=JSON.parse(localStorage.getItem('tai_lg')||'null')||new Array();
-const save=()=>{localStorage.setItem('tai_sim',JSON.stringify(sim));localStorage.setItem('tai_al',JSON.stringify(alerts));localStorage.setItem('tai_lg',JSON.stringify(logs));};
-const fmt=v=>{const n=+v;if(!n&&n!==0)return'--';return Math.abs(n)>=100?n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):n.toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4});};
-const ema=(arr,p)=>{const k=2/(p+1);let e=arr[0];for(let i=1;i<arr.length;i++)e=arr[i]*k+e*(1-k);return e;};
-
-function switchTab(id,btn){document.querySelectorAll('.tab').forEach(e=>e.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(id==='sim')renderSim();if(id==='alert')renderAlerts();}
-function toggleAudio(){audioOn=!audioOn;document.getElementById('btnAudio').textContent=audioOn?'Som: ON':'Som: OFF';if(audioOn)speak('Som ativado');}
-function speak(t){if(!audioOn)return;if('speechSynthesis'in window){const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';speechSynthesis.speak(u);}}
-function selectPair(p){selPair=p;const f=p.replace('USDT','/USDT');document.getElementById('dashPair').textContent=f;document.getElementById('iaPair').textContent=f;document.getElementById('simPairTitle').textContent=f;document.getElementById('simSel').value=p;loadCandles();}
-function changeTf(tf,b){selTf=tf;document.getElementById('iaTf').textContent=tf;document.querySelectorAll('#tfBar button').forEach(x=>x.classList.remove('active'));b.classList.add('active');loadCandles();}
-
-async function loadCandles(){try{const r=await fetch(`/api/v3/klines?symbol=${selPair}&interval=${selTf}&limit=55`),d=await r.json();if(Array.isArray(d)){candles=d.map(c=>({o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5]}));drawChart();analyze(selPair,candles,true);}}catch{}}
-
-function drawChart(){
-  const cv=document.getElementById('chart'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;ctx.clearRect(0,0,w,h);if(candles.length<2)return;
-  const chartH=h-38,padL=10,padR=62,padT=14,ps=candles.flatMap(c=>[c.h,c.l]),max=Math.max(...ps),min=Math.min(...ps),rng=(max-min)||1,cw=(w-padL-padR)/candles.length;
-  ctx.strokeStyle='#162035';ctx.lineWidth=1;ctx.font='11px sans-serif';ctx.fillStyle='#7b8ab0';
-  for(let g=0;g<=3;g++){const y=padT+(chartH-padT)*(g/3),val=max-(rng*(g/3));ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(w-padR,y);ctx.stroke();ctx.fillText(fmt(val),w-padR+4,y+4);}
-  const maxV=Math.max(...candles.map(c=>c.v||1))||1;
-  candles.forEach((c,i)=>{const x=padL+i*cw+cw*.2,bw=Math.max(2,cw*.6),yH=padT+((max-c.h)/rng)*(chartH-padT),yL=padT+((max-c.l)/rng)*(chartH-padT),yO=padT+((max-c.o)/rng)*(chartH-padT),yC=padT+((max-c.c)/rng)*(chartH-padT),up=c.c>=c.o;ctx.strokeStyle=ctx.fillStyle=up?'#2fd17c':'#ff5470';ctx.beginPath();ctx.moveTo(x+bw/2,yH);ctx.lineTo(x+bw/2,yL);ctx.stroke();ctx.fillRect(x,Math.min(yO,yC),bw,Math.max(2,Math.abs(yC-yO)));const vh=((c.v||0)/maxV)*28;ctx.globalAlpha=0.35;ctx.fillRect(x,h-vh-2,bw,vh);ctx.globalAlpha=1;});
-  const drawLine=(p,col)=>{ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();candles.forEach((c,i)=>{if(i<p)return;const v=ema(candles.slice(0,i+1).map(x=>x.c),p),x=padL+i*cw+cw*.5,y=padT+((max-v)/rng)*(chartH-padT);if(i===p)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.stroke();};
-  drawLine(9,'#4f8cff');drawLine(21,'#f5b942');
-  const lastC=candles[candles.length-1].c,yLast=padT+((max-lastC)/rng)*(chartH-padT);ctx.setLineDash([4,4]);ctx.strokeStyle='#e7ecf5';ctx.beginPath();ctx.moveTo(padL,yLast);ctx.lineTo(w-padR,yLast);ctx.stroke();ctx.setLineDash([]);
-}
-
-function analyze(sym,list,ui){
-  if(list.length<25)return null;const cl=list.map(x=>x.c),op=list.map(x=>x.o),last=cl[cl.length-1],lastOp=op[op.length-1],e9=ema(cl.slice(-25),9),e21=ema(cl.slice(-35),21);
-  let g=0,l=0;for(let i=cl.length-14;i<cl.length;i++){const d=cl[i]-cl[i-1];if(d>=0)g+=d;else l-=d;}
-  const rsi=100-(100/(1+(l===0?100:g/l))),s20=cl.slice(-20).reduce((a,b)=>a+b,0)/20,std=Math.sqrt(cl.slice(-20).reduce((a,b)=>a+(b-s20)**2,0)/20);
-  const bbW=((std*4)/s20)*100;
-  let sc=50,rs=new Array(),dir="AGUARDAR",prob=50,up=true;
-  if(bbW<0.15){rs.push("Mercado lateralizado (baixa volatilidade)");rs.push("Aguardando rompimento para entrar");}
-  else{
-    if(e9>e21){sc+=12;rs.push("EMA 9 acima da EMA 21 (alta)");}else{sc-=12;rs.push("EMA 9 abaixo da EMA 21 (baixa)");}
-    if(last>lastOp){sc+=6;rs.push("Vela atual compradora");}else{sc-=6;rs.push("Vela atual vendedora");}
-    if(rsi<28){sc+=15;rs.push("RSI "+rsi.toFixed(1)+" (sobrevendido)");}else if(rsi>72){sc-=15;rs.push("RSI "+rsi.toFixed(1)+" (sobrecomprado)");}else rs.push("RSI saudável ("+rsi.toFixed(1)+")");
-    if(sc>65&&rsi>72){sc=55;rs.push("Bloqueio: RSI esticado no topo");}
-    if(sc<35&&rsi<28){sc=45;rs.push("Bloqueio: RSI esticado no fundo");}
-    sc=Math.max(5,Math.min(95,Math.round(sc)));up=sc>=50;prob=up?sc:100-sc;dir=prob<60?"NEUTRO":(up?"SUBIDA":"QUEDA");
-  }
-  if(ui){const el=document.getElementById("iaDir");el.textContent=dir;el.className=dir==="AGUARDAR"||dir==="NEUTRO"?"muted":(up?"up":"down");document.getElementById("iaProb").textContent=prob+"%";document.getElementById("iaProb").style.color=dir==="AGUARDAR"||dir==="NEUTRO"?"var(--warn)":(up?"var(--up)":"var(--down)");const b=document.getElementById("iaBar");b.style.width=prob+"%";b.style.background=dir==="AGUARDAR"||dir==="NEUTRO"?"var(--warn)":(up?"var(--up)":"var(--down)");document.getElementById("iaReasons").innerHTML=rs.map(r=>"• "+r).join("<br>");}
-  return{sym,dir,prob,up,price:last};
-}
-
-async function scan(){let h='';for(const s of PAIRS){try{const r=await fetch(`/api/v3/klines?symbol=${s}&interval=${selTf}&limit=40`),d=await r.json();if(Array.isArray(d)){const res=analyze(s,d.map(c=>({o:+c[1],h:+c[2],l:+c[3],c:+c[4]})),s===selPair);if(res)h+=`<div class="item" onclick="selectPair('${s}');switchTab('dash')"><div><strong>${s.replace('USDT','/USDT')}</strong><div class="muted" style="font-size:11px">${fmt(res.price)}</div></div><div style="text-align:right"><span class="badge ${res.up?'up':'down'}">${res.dir}</span><div style="font-weight:700">${res.prob}%</div></div></div>`;}}catch{}}if(h)document.getElementById('scannerList').innerHTML=h;}
-let winStats={wins:0,total:0,rate:null};async function syncServerSignals(){try{const r=await fetch('/api/signals'),data=await r.json();const s=data.signals||data;winStats={wins:data.wins||0,total:data.totalClosed||0,rate:data.winRate};if(Array.isArray(s)&&s.length){const newest=s[0];if(newest&&newest.id&&newest.id!==lastSeenSigId&&newest.prob>=minProb){if(lastSeenSigId!==0){speak('Sinal '+newest.direction+' em '+newest.pair);pushNative('TRADE AI: '+newest.pair+' ('+newest.direction+' '+newest.prob+'%)','Preço: '+fmt(newest.price));}lastSeenSigId=newest.id;}logs=s.map(x=>({t:x.time,p:x.pair,d:x.direction,pr:x.prob,v:fmt(x.price),st:x.status||'PENDENTE'}));save();if(document.getElementById('tab-alert').classList.contains('active'))renderAlerts();}}catch{}}
-function connectWS(){const ws=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws`);ws.onopen=()=>{document.getElementById('connDot').className='dot ok';document.getElementById('connText').textContent='Tempo real';};ws.onmessage=e=>{try{const a=JSON.parse(e.data);if(!Array.isArray(a))return;for(const t of a){if(!t.s||!t.s.endsWith('USDT'))continue;const c=+t.c,o=+t.o;tickers.set(t.s,{s:t.s,p:c,pct:o>0?((c-o)/o)*100:0,v:+t.q||0});}updateUI();checkAl();checkAutoSim();if(document.getElementById('tab-sim').classList.contains('active'))renderSim();}catch{}};ws.onclose=()=>{document.getElementById('connDot').className='dot err';document.getElementById('connText').textContent='Reconectando';setTimeout(connectWS,3000);};}
-function updateUI(){let u=0,d=0,liq=new Array();tickers.forEach(t=>{if(t.pct>=0)u++;else d++;if(t.v>=1e6)liq.push(t);});document.getElementById('statUp').textContent=u;document.getElementById('statDown').textContent=d;const cur=tickers.get(selPair);if(cur){const el=document.getElementById('dashPrice');el.textContent=`${fmt(cur.p)} (${cur.pct>=0?'+':''}${cur.pct.toFixed(2)}%)`;el.className=cur.pct>=0?'up':'down';if(candles.length){candles[candles.length-1].c=cur.p;drawChart();}}document.getElementById('topUp').innerHTML=[...liq].sort((a,b)=>b.pct-a.pct).slice(0,5).map(t=>`<tr onclick="selectPair('${t.s}')"><td>${t.s.replace('USDT','')}</td><td class="num up">+${t.pct.toFixed(2)}%</td></tr>`).join('');document.getElementById('topDown').innerHTML=[...liq].sort((a,b)=>a.pct-b.pct).slice(0,5).map(t=>`<tr onclick="selectPair('${t.s}')"><td>${t.s.replace('USDT','')}</td><td class="num down">${t.pct.toFixed(2)}%</td></tr>`).join('');document.getElementById('mainTable').innerHTML=PAIRS.map(s=>{const t=tickers.get(s);return t?`<tr onclick="selectPair('${s}')"><td><strong>${s.replace('USDT','/USDT')}</strong></td><td class="num">${fmt(t.p)}</td><td class="num ${t.pct>=0?'up':'down'}">${t.pct>=0?'+':''}${t.pct.toFixed(2)}%</td></tr>`:''}).join('');}
-function quickSim(side){switchTab('sim');openTrade(side);}
-function openTrade(side){const t=tickers.get(selPair),amt=+document.getElementById('simAmt').value||0;if(!t||amt<=0||amt>sim.bal)return alert('Saldo insuficiente');sim.bal-=amt;sim.open.push({id:Date.now(),s:selPair,side,amt,en:t.p});save();renderSim();}
-function closeTrade(id){const i=sim.open.findIndex(x=>x.id===id);if(i<0)return;const p=sim.open[i],cur=tickers.get(p.s)?.p||p.en,pnl=p.amt*(p.side==='COMPRA'?(cur-p.en)/p.en:(p.en-cur)/p.en);sim.bal+=p.amt+pnl;sim.closed.unshift({...p,ex:cur,pnl});sim.open.splice(i,1);save();renderSim();}
-
-function renderSim(){document.getElementById('simBal').textContent=fmt(sim.bal);const tot=sim.closed.reduce((a,b)=>a+b.pnl,0),pe=document.getElementById('simPnl');pe.textContent=(tot>=0?'+':'')+fmt(tot);pe.className='sval '+(tot>=0?'up':'down');document.getElementById('openCnt').textContent=sim.open.length;document.getElementById('openList').innerHTML=sim.open.length?sim.open.map(p=>{const cur=tickers.get(p.s)?.p||p.en,pnl=p.amt*(p.side==='COMPRA'?(cur-p.en)/p.en:(p.en-cur)/p.en);return`<div class="item"><div><strong>${p.s.replace('USDT','/USDT')}</strong> (${p.side})<div class="muted" style="font-size:11px">Ent: ${fmt(p.en)} • Atu: ${fmt(cur)}</div></div><div style="text-align:right"><div class="${pnl>=0?'up':'down'}" style="font-weight:700">${pnl>=0?'+':''}${fmt(pnl)}</div><button onclick="closeTrade(${p.id})">Fechar</button></div></div>`;}).join(''):'Nenhuma aberta.';document.getElementById('closedList').innerHTML=sim.closed.length?sim.closed.slice(0,10).map(p=>`<div class="item"><div>${p.s.replace('USDT','/USDT')} (${p.side})</div><div class="${p.pnl>=0?'up':'down'}">${p.pnl>=0?'+':''}${fmt(p.pnl)}</div></div>`).join(''):'Sem histórico.';}
-function resetSim(){sim={bal:10000,open:new Array(),closed:new Array()};save();renderSim();}
-function addAlert(){const s=document.getElementById('alPair').value,c=document.getElementById('alCond').value,v=+document.getElementById('alVal').value;if(!v)return;alerts.push({id:Date.now(),s,c,v});document.getElementById('alVal').value='';save();renderAlerts();}
-function checkAl(){let ch=false;alerts=alerts.filter(a=>{const t=tickers.get(a.s);if(!t)return true;if((a.c==='above'&&t.p>=a.v)||(a.c==='below'&&t.p<=a.v)){speak('Alerta atingido');logs.unshift({t:new Date().toLocaleTimeString('pt-BR'),p:a.s.replace('USDT','/USDT'),d:'ALVO',pr:100,v:fmt(t.p)});ch=true;return false;}return true;});if(ch){save();renderAlerts();}}
-function renderAlerts(){document.getElementById('alList').innerHTML=alerts.map(a=>`<div class="item"><span>${a.s.replace('USDT','/USDT')} ${a.c==='above'?'>':'<'} ${fmt(a.v)}</span><button onclick="alerts=alerts.filter(x=>x.id!==${a.id});save();renderAlerts()">X</button></div>`).join('');const head=winStats.total>0?'<div class="sbox" style="margin-bottom:8px"><div class="muted" style="font-size:11px">Precisão Real da IA (5 min)</div><div class="sval '+(winStats.rate>=60?'up':'down')+'">'+winStats.rate+'% ('+winStats.wins+'/'+winStats.total+' WIN)</div></div>':'';document.getElementById('aiLogs').innerHTML=head+(logs.length?logs.map(l=>'<div class="item"><div><strong>'+l.p+'</strong> • '+l.d+'<div class="muted" style="font-size:11px">'+l.t+' ('+l.v+')</div></div><div style="text-align:right"><span class="badge '+(l.st==='WIN'?'up':(l.st==='LOSS'?'down':''))+'">'+(l.st||l.pr+'%')+'</span><div style="font-size:11px;margin-top:2px">'+l.pr+'%</div></div></div>').join(''):'Aguardando sinal com trava tripla (15m+5m+1m)...');}
-function clearLogs(){logs=new Array();save();renderAlerts();}
-const opts=PAIRS.map(p=>`<option value="${p}">${p.replace('USDT','/USDT')}</option>`).join('');document.getElementById('simSel').innerHTML=opts;document.getElementById('alPair').innerHTML=opts;
-
-let minProb = 82, lastSeenSigId = 0;
-function toggleMode(){
-  minProb = minProb === 82 ? 72 : 82;
-  document.getElementById('btnMode').textContent = minProb === 82 ? 'Modo: Conservador (82%)' : 'Modo: Agressivo (72%)';
-}
-function pushNative(title, body){
-  if('Notification' in window && Notification.permission === 'granted'){
-    try { new Notification(title, { body, icon: '/icon-192.png' }); } catch {}
-  }
-}
-const origToggleAudio = toggleAudio;
-toggleAudio = function(){
-  origToggleAudio();
-  if(audioOn && 'Notification' in window && Notification.permission === 'default'){
-    Notification.requestPermission();
-  }
-};
-const origOpenTrade = openTrade;
-openTrade = function(side){
-  const t = tickers.get(selPair), amt = +document.getElementById('simAmt').value || 0;
-  const tp = +document.getElementById('simTp').value || 0, sl = +document.getElementById('simSl').value || 0;
-  if(!t || amt <= 0 || amt > sim.bal) return alert('Saldo insuficiente');
-  sim.bal -= amt;
-  sim.open.push({ id: Date.now(), s: selPair, side, amt, en: t.p, tp, sl });
-  save(); renderSim();
-};
-function checkAutoSim(){
-  let closedAny = false;
-  for(let i = sim.open.length - 1; i >= 0; i--){
-    const p = sim.open[i], cur = tickers.get(p.s)?.p;
-    if(!cur) continue;
-    const pct = (p.side === 'COMPRA' ? (cur - p.en)/p.en : (p.en - cur)/p.en) * 100;
-    if(p.tp > 0 && pct >= p.tp){
-      closeTrade(p.id); speak('Take Profit atingido'); pushNative('Take Profit Atingido!', p.s.replace('USDT','/USDT') + ' +' + pct.toFixed(2) + '%'); closedAny = true;
-    } else if(p.sl > 0 && pct <= -p.sl){
-      closeTrade(p.id); speak('Stop Loss atingido'); pushNative('Stop Loss Atingido', p.s.replace('USDT','/USDT') + ' ' + pct.toFixed(2) + '%'); closedAny = true;
-    }
-  }
-  if(closedAny && document.getElementById('tab-sim').classList.contains('active')) renderSim();
-}
-
-loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,20000);setInterval(loadCandles,15000);setInterval(syncServerSignals,15000);
-</script></body></html>
+      <div class="calc-res">
+        <div><div class="muted" style="font-size:11px">Tamanho da Entrada</div><div id="resEntrySize" style="font-size:16px;font-weight:700;color:var(--acc)">-- USDT</div></div>
+        <div><div class="muted" style="font-size:11px">Perda Máxima (Risco)</div><div id="resMaxLoss" style="font-size:16px;font-weight:700;color:var(--down)">-- USDT</div></div>
