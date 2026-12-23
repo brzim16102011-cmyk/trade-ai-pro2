@@ -3,9 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
 
-// ==========================================
-// 1. SERVIDOR WEB (ABRE O SITE NA RENDER)
-// ==========================================
 const server = http.createServer((req, res) => {
   if (req.url === '/api/signals') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -14,7 +11,7 @@ const server = http.createServer((req, res) => {
   }
 
   let filePath = req.url === '/' ? 'index.html' : req.url.split('?')[0];
-  let fullPath = path.join(__dirname, filePath);
+  let fullPath = path.join(__dirname, 'public', filePath);
 
   const ext = path.extname(fullPath);
   const mimeTypes = {
@@ -40,12 +37,9 @@ const server = http.createServer((req, res) => {
 
 const PORT = process.env.PORT || 10000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Site e Servidor Trade AI Pro online na porta ${PORT}`);
+  console.log(`Site Trade AI Pro online na porta ${PORT}`);
 });
 
-// ==========================================
-// 2. ROBÔ SCANNER DE SINAIS (BINANCE WS)
-// ==========================================
 const PAIRS = ['btcusdt', 'ethusdt', 'solusdt', 'bnbusdt', 'xrpusdt'];
 const streams = PAIRS.map(p => `${p}@kline_15m`).join('/');
 const recentSignals = [];
@@ -56,15 +50,12 @@ function connectBinance() {
   const wsUrl = 'wss://' + host + ':9443/stream?streams=' + streams;
   const ws = new WebSocket(wsUrl);
 
-  ws.on('open', () => {
-    console.log('Conectado ao scanner da Binance 24h!');
-  });
+  ws.on('open', () => console.log('Conectado ao scanner da Binance 24h!'));
 
   ws.on('message', (data) => {
     try {
       const parsed = JSON.parse(data);
       if (!parsed.data || !parsed.data.k) return;
-
       const k = parsed.data.k;
       const symbol = k.s.replace('USDT', '/USDT');
       const close = parseFloat(k.c);
@@ -79,9 +70,7 @@ function connectBinance() {
         if (Math.abs(change) >= 0.25) {
           const direction = change > 0 ? 'SUBIDA' : 'QUEDA';
           const confidence = Math.min(95, Math.round(68 + Math.abs(change) * 15));
-          const msg = `[SINAL SNIPER] ${symbol} -> ${direction} (${confidence}%)`;
-
-          console.log(msg);
+          console.log(`[SINAL SNIPER] ${symbol} -> ${direction} (${confidence}%)`);
           recentSignals.unshift({
             pair: symbol,
             direction,
@@ -92,19 +81,11 @@ function connectBinance() {
           if (recentSignals.length > 20) recentSignals.pop();
         }
       }
-    } catch (err) {
-      console.error('Erro ao processar candle:', err.message);
-    }
+    } catch (err) {}
   });
 
-  ws.on('close', () => {
-    console.log('Conexão Binance fechada. Reconectando em 5s...');
-    setTimeout(connectBinance, 5000);
-  });
-
-  ws.on('error', (err) => {
-    console.error('Erro WebSocket:', err.message);
-  });
+  ws.on('close', () => setTimeout(connectBinance, 5000));
+  ws.on('error', () => {});
 }
 
 connectBinance();
