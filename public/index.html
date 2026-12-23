@@ -495,8 +495,6 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
       var res=card('RESULTADO (ALVO 1:2)');
       go.onclick=function(){
         res.innerHTML='';
-      go.onclick=function(){
-        res.innerHTML='';
         var tRes=document.createElement('b'); tRes.style.cssText='display:block;color:#00e5a8;margin-bottom:8px;font-size:13px'; tRes.textContent='RESULTADO (ALVO 1:2)'; res.appendChild(tRes);
         var cap=parseFloat(i1.value)||100, rk=parseFloat(i2.value)||2, sl=parseFloat(i3.value)||1;
         var pos=(cap*(rk/100))/(sl/100), tx=pos*0.002;
