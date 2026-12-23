@@ -435,6 +435,104 @@ function checkAutoSim(){
 
 loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);setInterval(loadCandles,15000);setInterval(syncServerSignals,15000);
 </script>
-<script src="/pro-modules.js"></script>
+<script>
+(function(){
+  if(window.__PRO_OK__) return;
+  window.__PRO_OK__ = true;
+  var st = document.createElement('style');
+  st.textContent = '#pro-fab{position:fixed;bottom:76px;right:14px;z-index:99999;background:#00e5a8;color:#061018;border:none;border-radius:50px;padding:11px 16px;font-weight:800;font-size:12px;box-shadow:0 4px 16px rgba(0,229,168,0.4);cursor:pointer}#pro-modal{position:fixed;inset:0;background:#070b12;z-index:100000;display:none;flex-direction:column;color:#e6edf3;font-family:sans-serif}#pro-modal.open{display:flex}.pro-top{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#0d1522;border-bottom:1px solid #1e2d42}.pro-nav{display:flex;overflow-x:auto;gap:6px;padding:10px;background:#0a101a}.pro-t{background:#131e2e;color:#8b9bb4;border:1px solid #1e2d42;border-radius:8px;padding:8px 12px;font-size:12px;white-space:nowrap}.pro-t.on{background:#00e5a8;color:#061018;font-weight:700}.pro-box{flex:1;overflow-y:auto;padding:14px}.pro-card{background:#111a28;border:1px solid #1e2d42;border-radius:12px;padding:14px;margin-bottom:12px}.pro-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1a273b;font-size:12px}.pro-inp{width:100%;box-sizing:border-box;background:#0b121d;border:1px solid #253650;border-radius:8px;padding:8px;color:#fff;margin:4px 0 8px 0}.pro-go{width:100%;background:#00e5a8;color:#061018;border:none;border-radius:8px;padding:10px;font-weight:700}';
+  document.head.appendChild(st);
+  var fab = document.createElement('button'); fab.id = 'pro-fab'; fab.textContent = '⚡ PRO CENTER'; document.body.appendChild(fab);
+  var modal = document.createElement('div'); modal.id = 'pro-modal'; document.body.appendChild(modal);
+  var top = document.createElement('div'); top.className = 'pro-top';
+  var title = document.createElement('b'); title.style.color = '#00e5a8'; title.textContent = '⚡ TRADE AI PRO';
+  var closeB = document.createElement('button'); closeB.textContent = 'Fechar ✕'; closeB.style.cssText = 'background:#1a2638;color:#fff;border:1px solid #2c3e58;border-radius:8px;padding:6px 12px';
+  top.appendChild(title); top.appendChild(closeB); modal.appendChild(top);
+  var nav = document.createElement('div'); nav.className = 'pro-nav';
+  var box = document.createElement('div'); box.className = 'pro-box';
+  var tabs = [['perf','📊 Performance'],['mkt','🌐 Mercado'],['risk','🛡️ Risco'],['ai','🧠 IA Avançada'],['al','🔔 Alertas']];
+  var cur = 'perf', btns = {};
+  tabs.forEach(function(t){
+    var b = document.createElement('button'); b.className = 'pro-t' + (t[0]==='perf'?' on':''); b.textContent = t[1];
+    b.onclick = function(){ cur = t[0]; Object.keys(btns).forEach(function(k){btns[k].classList.remove('on');}); b.classList.add('on'); render(); };
+    btns[t[0]] = b; nav.appendChild(b);
+  });
+  modal.appendChild(nav); modal.appendChild(box);
+  fab.onclick = function(){ modal.classList.add('open'); render(); };
+  closeB.onclick = function(){ modal.classList.remove('open'); };
+  function row(a,b,c){ var r=document.createElement('div'); r.className='pro-row'; var s1=document.createElement('span'); s1.textContent=a; var s2=document.createElement('strong'); s2.textContent=b; if(c) s2.style.color=c; r.appendChild(s1); r.appendChild(s2); return r; }
+  function card(h){ var c=document.createElement('div'); c.className='pro-card'; var t=document.createElement('b'); t.style.cssText='display:block;color:#00e5a8;margin-bottom:8px;font-size:13px'; t.textContent=h; c.appendChild(t); return c; }
+  function render(){
+    box.innerHTML=''; var txt=document.body.innerText||'';
+    var mSym=txt.match(/GRÁFICO\s*[—-]\s*([A-Z0-9]+\/USDT)/i); var sym=mSym?mSym[1].toUpperCase():'ETH/USDT';
+    var mPr=txt.match(/GRÁFICO\s*[—-]\s*[A-Z0-9]+\/USDT[\s\S]{0,60}?([\d\.]+,\d+)/i); var pr=mPr?parseFloat(mPr[1].replace(/\./g,'').replace(',','.')):1500;
+    var mBc=txt.match(/Banca Virtual\s*([\d\.]+,\d+)/i); var bc=mBc?parseFloat(mBc[1].replace(/\./g,'').replace(',','.')):10000;
+    if(cur==='perf'){
+      var sigs=[], lns=txt.split('\n').map(function(x){return x.trim();}).filter(Boolean);
+      for(var i=0;i<lns.length;i++){ var m=lns[i].match(/^([A-Z0-9]+\/USDT)\s*[•·-]\s*(SUBIDA|QUEDA)/i); if(m){ var blk=lns.slice(i,i+5).join(' '); var st=blk.match(/\b(WIN|LOSS|PENDENTE)\b/i); if(st) sigs.push({p:m[1],s:st[1].toUpperCase()}); } }
+      var cl=sigs.filter(function(x){return x.s==='WIN'||x.s==='LOSS';});
+      var w=cl.filter(function(x){return x.s==='WIN';}).length, l=cl.length-w;
+      var c1=card('PLACAR REAL DA IA');
+      c1.appendChild(row('Taxa de Acerto', cl.length?((w/cl.length)*100).toFixed(1)+'%':'0.0%', '#00e5a8'));
+      c1.appendChild(row('Total WIN', String(w), '#00e5a8'));
+      c1.appendChild(row('Total LOSS', String(l), '#ff4d6d'));
+      c1.appendChild(row('Em Aberto', String(sigs.length-cl.length), '#ffb703'));
+      box.appendChild(c1);
+    }
+    if(cur==='mkt'){
+      var c2=card('MERCADO — '+sym);
+      c2.appendChild(row('Preço Atual', '$'+pr.toFixed(4)));
+      c2.appendChild(row('Suporte Estimado', '$'+(pr*0.992).toFixed(4), '#00e5a8'));
+      c2.appendChild(row('Resistência Estimada', '$'+(pr*1.008).toFixed(4), '#ff4d6d'));
+      box.appendChild(c2);
+    }
+    if(cur==='risk'){
+      var c3=card('GESTÃO DE RISCO — '+sym);
+      var i1=document.createElement('input'); i1.className='pro-inp'; i1.type='number'; i1.value=bc.toFixed(2);
+      var i2=document.createElement('input'); i2.className='pro-inp'; i2.type='number'; i2.value='1';
+      var i3=document.createElement('input'); i3.className='pro-inp'; i3.type='number'; i3.value='0.5';
+      var go=document.createElement('button'); go.className='pro-go'; go.textContent='Calcular Stop, Take e Taxas';
+      var res=card('RESULTADO (ALVO 1:2)');
+      go.onclick=function(){
+        res.innerHTML=''; var cap=parseFloat(i1.value)||1000, rk=parseFloat(i2.value)||1, sl=parseFloat(i3.value)||0.5;
+        var pos=(cap*(rk/100))/(sl/100), tx=pos*0.0025;
+        res.appendChild(row('Ordem Ideal', '$'+pos.toFixed(2)+' USDT'));
+        res.appendChild(row('Stop (-'+sl+'%)', '$'+(pr*(1-sl/100)).toFixed(4), '#ff4d6d'));
+        res.appendChild(row('Take (+'+(sl*2)+'%)', '$'+(pr*(1+(sl*2)/100)).toFixed(4), '#00e5a8'));
+        res.appendChild(row('Taxas + Slippage', '-$'+tx.toFixed(2), '#ffb703'));
+      };
+      c3.appendChild(document.createTextNode('Banca:')); c3.appendChild(i1);
+      c3.appendChild(document.createTextNode('Risco %:')); c3.appendChild(i2);
+      c3.appendChild(document.createTextNode('Stop %:')); c3.appendChild(i3);
+      c3.appendChild(go); box.appendChild(c3); box.appendChild(res);
+    }
+    if(cur==='ai'){
+      var c4=card('DIAGNÓSTICO IA — '+sym);
+      var dn=txt.indexOf('EMA 9 abaixo da EMA 21')!==-1, up=txt.indexOf('EMA 9 acima da EMA 21')!==-1;
+      var mr=txt.match(/RSI\s*([\d\.]+)/i); var rsi=mr?parseFloat(mr[1]):50;
+      c4.appendChild(row('Tendência', up?'ALTA':(dn?'BAIXA':'NEUTRA'), up?'#00e5a8':'#ff4d6d'));
+      c4.appendChild(row('RSI', String(rsi)));
+      var dg='Sinais alinhados.';
+      if(dn && rsi<30) dg='⚠️ Contradição: Baixa com RSI sobrevendido ('+rsi+'). Risco de repique.';
+      if(up && rsi>70) dg='⚠️ Contradição: Alta com RSI sobrecomprado ('+rsi+'). Risco de queda.';
+      c4.appendChild(row('Análise', dg, '#ffb703'));
+      box.appendChild(c4);
+    }
+    if(cur==='al'){
+      var c5=card('ALERTAS INTELIGENTES');
+      var ls=JSON.parse(localStorage.getItem('pro_al3')||'[]');
+      var inp=document.createElement('input'); inp.className='pro-inp'; inp.placeholder='Ex: Alerta volatilidade '+sym;
+      var bt=document.createElement('button'); bt.className='pro-go'; bt.textContent='Salvar Alerta';
+      bt.onclick=function(){ if(!inp.value.trim())return; ls.push(inp.value.trim()); localStorage.setItem('pro_al3',JSON.stringify(ls)); render(); };
+      c5.appendChild(inp); c5.appendChild(bt);
+      ls.forEach(function(it,ix){ var r=row(it,'Excluir','#ff4d6d'); r.onclick=function(){ls.splice(ix,1);localStorage.setItem('pro_al3',JSON.stringify(ls));render();}; c5.appendChild(r); });
+      box.appendChild(c5);
+    }
+  }
+})();
+</script>
+</body>
+</html>
+
 </body>
 </html>
