@@ -4,14 +4,16 @@ const path = require('path');
 const { exec } = require('child_process');
 const { WebSocketServer, WebSocket } = require('ws');
 
-const PORT = 8787;
+const PORT = process.env.PORT || 8787;
 const BINANCE_REST = 'https://' + 'data-api' + '.binance.vision';
 const BINANCE_WS = 'wss://' + 'data-stream' + '.binance.vision/ws/!miniTicker@arr';
 const ALLOWED = new Set(['/api/v3/ping', '/api/v3/ticker/24hr', '/api/v3/ticker/price', '/api/v3/klines']);
 const WATCH = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'AVAXUSDT'];
 
 const cache = new Map();
-let serverSignals = new Array();
+const SIG_FILE = path.join(__dirname, "signals.json");
+let serverSignals = fs.existsSync(SIG_FILE) ? JSON.parse(fs.readFileSync(SIG_FILE, "utf8")) : new Array();
+const saveSignals = () => { try { fs.writeFileSync(SIG_FILE, JSON.stringify(serverSignals)); } catch {} };
 let lastNotified = {};
 
 function notifyAndroid(title, text) {
@@ -97,6 +99,7 @@ async function verifyResults() {
           sig.exitPrice = cur;
           const won = sig.isUp ? (cur > sig.price) : (cur < sig.price);
           sig.status = won ? 'WIN' : 'LOSS';
+          saveSignals();
           console.log(`[PLACAR 5M] ${sig.pair} (${sig.direction}): ${sig.status} | Ent: ${sig.price} -> Saiu: ${cur}`);
         }
       } catch {}
@@ -114,7 +117,7 @@ async function brain() {
         fetch(`${BINANCE_REST}/api/v3/klines?symbol=${sym}&interval=15m&limit=35`)
       ]);
       const ev = evaluateTriple(await r1.json(), await r5.json(), await r15.json());
-      if (ev && ev.prob >= 78 && (!lastNotified[sym] || Date.now() - lastNotified[sym] > 360000)) {
+      if (ev && ev.prob >= 72 && (!lastNotified[sym] || Date.now() - lastNotified[sym] > 360000)) {
         lastNotified[sym] = Date.now();
         const pair = sym.replace('USDT', '/USDT');
         serverSignals.unshift({
@@ -122,6 +125,7 @@ async function brain() {
           symbol: sym, pair, status: 'PENDENTE', exitPrice: null, ...ev
         });
         if (serverSignals.length > 40) serverSignals.pop();
+        saveSignals();
         console.log(`[SINAL SNIPER] ${pair} -> ${ev.direction} (${ev.prob}%)`);
         notifyAndroid(`TRADE AI SNIPER: ${pair} (${ev.direction} ${ev.prob}%)`, `Preço: ${ev.price} | ${ev.reasons[0]}`);
       }
@@ -135,6 +139,7 @@ setTimeout(brain, 3000);
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   const url = new URL(req.url, `http://localhost:${PORT}`);
+  if (url.pathname === '/ping') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('pong'); }
   if (url.pathname === '/api/signals') {
     const closed = serverSignals.filter(s => s.status !== 'PENDENTE');
     const wins = closed.filter(s => s.status === 'WIN').length;
