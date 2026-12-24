@@ -727,7 +727,93 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   updateWinRateBadge();
 })();
 </script>
- <script>
+<style>
+  /* UPGRADE VISUAL PRO — TERMINAL INSTITUCIONAL */
+  body {
+    background: #060911 !important;
+    color: #e6edf3 !important;
+    font-feature-settings: "tnum" 1, "cv05" 1;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: 84px !important;
+  }
+  header, .topbar {
+    background: rgba(10, 15, 26, 0.92) !important;
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #1a2639 !important;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+  }
+  .card, .box, .panel {
+    background: linear-gradient(180deg, #0d1422 0%, #0a101b 100%) !important;
+    border: 1px solid #1b283c !important;
+    border-radius: 14px !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+  }
+  .item {
+    background: #0e1625 !important;
+    border: 1px solid #192538 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .item:active {
+    transform: scale(0.98);
+    border-color: #00e5a8 !important;
+  }
+  table th {
+    color: #7b8ab0 !important;
+    font-size: 11px !important;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #1b283c !important;
+  }
+  table td {
+    padding: 11px 6px !important;
+    border-bottom: 1px solid #121b2b !important;
+  }
+  input, select {
+    background: #080d17 !important;
+    border: 1px solid #22324a !important;
+    color: #fff !important;
+    border-radius: 10px !important;
+    padding: 10px !important;
+    font-weight: 600;
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: #00e5a8 !important;
+  }
+  nav {
+    background: rgba(9, 14, 24, 0.96) !important;
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #1c2a40 !important;
+    padding: 6px 8px !important;
+  }
+  nav button {
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    transition: all 0.2s ease;
+  }
+  nav button.active {
+    background: rgba(0, 229, 168, 0.14) !important;
+    color: #00e5a8 !important;
+    border: 1px solid rgba(0, 229, 168, 0.35) !important;
+  }
+  #pro-fab {
+    bottom: 68px !important;
+    right: 12px !important;
+    padding: 10px 15px !important;
+    font-size: 11px !important;
+    letter-spacing: 0.4px;
+    box-shadow: 0 6px 20px rgba(0, 229, 168, 0.35) !important;
+  }
+  .up { color: #00e5a8 !important; }
+  .down { color: #ff4d6d !important; }
+</style>
+
+<script>
 (function() {
   const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponível';
 
@@ -767,34 +853,30 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
         safeJson(uFund), safeJson(uLS), safeJson(uFng), safeJson(uGlobal)
       ]);
 
-      // 1. Funding Rate (Binance Futures)
       let fundTxt = 'Indisponível', fundCol = '#8b9bb4', fundTip = 'Sem dados';
       if (rFund.status === 'fulfilled' && rFund.value && rFund.value.lastFundingRate) {
         const fr = parseFloat(rFund.value.lastFundingRate) * 100;
         fundTxt = (fr >= 0 ? '+' : '') + fr.toFixed(4) + '%';
-        fundCol = fr > 0.03 ? '#ff5470' : (fr < 0 ? '#00e5a8' : '#e6edf3');
+        fundCol = fr > 0.03 ? '#ff4d6d' : (fr < 0 ? '#00e5a8' : '#e6edf3');
         fundTip = fr > 0.03 ? '⚠️ Muitos comprados (risco de queda)' : (fr < 0 ? '🔥 Shorts pagando (risco de alta)' : 'Equilibrado');
       }
 
-      // 2. Long/Short Ratio Top Traders (Binance Futures)
       let lsTxt = 'Indisponível', lsCol = '#e6edf3';
       if (rLS.status === 'fulfilled' && Array.isArray(rLS.value) && rLS.value.length) {
         const longPct = (parseFloat(rLS.value[0].longAccount) * 100).toFixed(1);
         const shortPct = (parseFloat(rLS.value[0].shortAccount) * 100).toFixed(1);
         lsTxt = `${longPct}% Compra / ${shortPct}% Venda`;
-        lsCol = parseFloat(longPct) > 55 ? '#00e5a8' : (parseFloat(shortPct) > 55 ? '#ff5470' : '#ffb703');
+        lsCol = parseFloat(longPct) > 55 ? '#00e5a8' : (parseFloat(shortPct) > 55 ? '#ff4d6d' : '#ffb703');
       }
 
-      // 3. Medo e Ganância (Alternative.me)
       let fngTxt = 'Indisponível', fngCol = '#ffb703';
       if (rFng.status === 'fulfilled' && rFng.value && rFng.value.data && rFng.value.data[0]) {
         const val = parseInt(rFng.value.data[0].value, 10);
         const cls = rFng.value.data[0].value_classification;
         fngTxt = `${val}/100 (${cls})`;
-        fngCol = val <= 25 ? '#ff5470' : (val >= 75 ? '#00e5a8' : '#ffb703');
+        fngCol = val <= 25 ? '#ff4d6d' : (val >= 75 ? '#00e5a8' : '#ffb703');
       }
 
-      // 4. Dominância BTC & Mercado Global (CoinGecko)
       let domTxt = 'Indisponível', mcapTxt = 'Indisponível', mcapCol = '#e6edf3';
       if (rGlobal.status === 'fulfilled' && rGlobal.value && rGlobal.value.data) {
         const gd = rGlobal.value.data;
@@ -804,7 +886,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
         if (typeof gd.market_cap_change_percentage_24h_usd === 'number') {
           const chg = gd.market_cap_change_percentage_24h_usd;
           mcapTxt = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '% (24h)';
-          mcapCol = chg >= 0 ? '#00e5a8' : '#ff5470';
+          mcapCol = chg >= 0 ? '#00e5a8' : '#ff4d6d';
         }
       }
 
@@ -876,28 +958,25 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
         arbCol = Math.abs(diff) >= 0.5 ? '#00e5a8' : '#e6edf3';
       }
 
-      box.innerHTML = `
-        <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">💵 DÓLAR CRIPTO & BANCA EM R$</b>
-          <div class="pro-row"><span>USDT/BRL (Pix)</span><strong style="color:#00e5a8;">${fmtBRL(brl.USDTBRL)}</strong></div>
-          <div class="pro-row"><span>Sua Banca (${bankUsdt.toFixed(2)} USDT)</span><strong>${fmtBRL(bankReais)}</strong></div>
-          <div class="pro-row"><span>Risco 2% por Trade</span><strong style="color:#ff5470;">${fmtBRL(bankReais * 0.02)}</strong></div>
-        </div>
-
-        <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🇧🇷 CORRETORAS BRASIL (BTC/BRL)</b>
-          <div class="pro-row"><span>Mercado Bitcoin (v4)</span><strong>${fmtBRL(mbPrice)}</strong></div>
-          <div class="pro-row"><span>NovaDAX Brasil</span><strong>${fmtBRL(novaPrice)}</strong></div>
-          <div class="pro-row"><span>Binance Brasil</span><strong>${fmtBRL(brl.BTCBRL)}</strong></div>
-          <div class="pro-row"><span>Arbitragem BR vs Bin</span><strong style="color:${arbCol};">${arbTxt}</strong></div>
-        </div>
-
-        <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">📊 PARES EM REAL (BINANCE)</b>
-          <div class="pro-row"><span>Ethereum (ETH/BRL)</span><strong>${fmtBRL(brl.ETHBRL)}</strong></div>
-          <div class="pro-row"><span>Solana (SOL/BRL)</span><strong>${fmtBRL(brl.SOLBRL)}</strong></div>
-        </div>
-      `;
+            box.innerHTML =
+        '<div class="pro-card">' +
+          '<b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">DOLAR CRIPTO E BANCA EM R$</b>' +
+          '<div class="pro-row"><span>USDT/BRL (Pix)</span><strong style="color:#00e5a8;">' + fmtBRL(brl.USDTBRL) + '</strong></div>' +
+          '<div class="pro-row"><span>Sua Banca (' + bankUsdt.toFixed(2) + ' USDT)</span><strong>' + fmtBRL(bankReais) + '</strong></div>' +
+          '<div class="pro-row"><span>Risco 2% por Trade</span><strong style="color:#ff4d6d;">' + fmtBRL(bankReais * 0.02) + '</strong></div>' +
+        '</div>' +
+        '<div class="pro-card">' +
+          '<b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">CORRETORAS BRASIL (BTC/BRL)</b>' +
+          '<div class="pro-row"><span>Mercado Bitcoin (v4)</span><strong>' + fmtBRL(mbPrice) + '</strong></div>' +
+          '<div class="pro-row"><span>NovaDAX Brasil</span><strong>' + fmtBRL(novaPrice) + '</strong></div>' +
+          '<div class="pro-row"><span>Binance Brasil</span><strong>' + fmtBRL(brl.BTCBRL) + '</strong></div>' +
+          '<div class="pro-row"><span>Arbitragem BR vs Bin</span><strong style="color:' + arbCol + ';">' + arbTxt + '</strong></div>' +
+        '</div>' +
+        '<div class="pro-card">' +
+          '<b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">PARES EM REAL (BINANCE)</b>' +
+          '<div class="pro-row"><span>Ethereum (ETH/BRL)</span><strong>' + fmtBRL(brl.ETHBRL) + '</strong></div>' +
+          '<div class="pro-row"><span>Solana (SOL/BRL)</span><strong>' + fmtBRL(brl.SOLBRL) + '</strong></div>' +
+        '</div>';
     };
 
     nav.appendChild(btnWhales);
@@ -909,4 +988,3 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
 </script>
 </body>
 </html>
-       
