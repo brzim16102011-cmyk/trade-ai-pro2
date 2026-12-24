@@ -538,9 +538,10 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   }
 })();
 </script>
- <script>
+<script>
 (function() {
   let audioCtx = null;
+  let lastAutoSignalTime = {};
 
   function unlockAndroidAudio() {
     try {
@@ -553,23 +554,18 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   }
 
   window.showProBanner = function(msg, type = 'up') {
-    if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-
+    if ('vibrate' in navigator) navigator.vibrate([250, 100, 250]);
     let banner = document.getElementById('proAlertBanner');
     if (!banner) {
       banner = document.createElement('div');
       banner.id = 'proAlertBanner';
-      banner.style.cssText = 'position:fixed;top:14px;left:14px;right:14px;z-index:200000;padding:16px;border-radius:12px;font-weight:800;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,0.85);display:flex;justify-content:space-between;align-items:center;font-family:sans-serif;';
+      banner.style.cssText = 'position:fixed;top:14px;left:14px;right:14px;z-index:200000;padding:14px 16px;border-radius:12px;font-weight:800;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,0.85);display:flex;justify-content:space-between;align-items:center;font-family:sans-serif;';
       document.body.appendChild(banner);
     }
     banner.style.background = type === 'down' ? '#ff5470' : '#00e5a8';
     banner.style.color = '#061018';
-    banner.innerHTML = `<span>🚨 ${msg}</span><button onclick="this.parentElement.style.display='none'" style="background:rgba(0,0,0,0.25);border:none;color:#061018;font-weight:800;padding:8px 12px;border-radius:8px;margin-left:12px;cursor:pointer;">OK</button>`;
+    banner.innerHTML = `<span>🚨 ${msg}</span><button onclick="this.parentElement.style.display='none'" style="background:rgba(0,0,0,0.25);border:none;color:#061018;font-weight:800;padding:6px 12px;border-radius:8px;margin-left:10px;cursor:pointer;">OK</button>`;
     banner.style.display = 'flex';
-
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('TRADE AI PRO 🚨', { body: msg });
-    }
   };
 
   window.playProBeep = function() {
@@ -580,11 +576,11 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
       const gain = audioCtx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start();
-      osc.stop(audioCtx.currentTime + 0.35);
+      osc.stop(audioCtx.currentTime + 0.3);
     } catch (e) {}
   };
 
@@ -594,12 +590,12 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     if (audioOn) {
       unlockAndroidAudio();
       playProBeep();
-      showProBanner('Som, vibração e alertas ativados!', 'up');
+      showProBanner('Som e alertas visuais ativados!', 'up');
     }
   };
 
   window.speak = function(t) {
-    const isDown = t.toLowerCase().includes('queda') || t.toLowerCase().includes('abaixo') || t.toLowerCase().includes('stop');
+    const isDown = t.toLowerCase().includes('queda') || t.toLowerCase().includes('abaixo') || t.toLowerCase().includes('loss');
     showProBanner(t, isDown ? 'down' : 'up');
     if (!audioOn) return;
     playProBeep();
@@ -627,35 +623,111 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   window.checkAl = function() {
     if (!alerts || !alerts.length) return;
     let changed = false;
-    alerts = alerts.filter(a => {
+    for (let i = alerts.length - 1; i >= 0; i--) {
+      const a = alerts.at(i);
       const t = tickers.get(a.s);
-      if (!t) return true;
+      if (!t) continue;
       const isAbove = a.c === 'above';
       const hit = isAbove ? t.p >= a.v : t.p <= a.v;
       if (hit) {
+        alerts.splice(i, 1);
         changed = true;
         const pairName = a.s.replace('USDT', '/USDT');
         const msg = `${pairName} ${isAbove ? 'subiu acima de' : 'caiu abaixo de'} ${fmt(a.v)}`;
-        speak(msg);
         logs.unshift({
           t: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
           sym: a.s,
           p: pairName,
           d: isAbove ? 'SUBIDA' : 'QUEDA',
           pr: 100,
+          rawPrice: t.p,
           v: fmt(t.p),
           st: 'ALVO'
         });
-        return false;
+        speak(msg);
       }
-      return true;
-    });
+    }
     if (changed) {
       save();
       if (document.getElementById('tab-alert').classList.contains('active')) renderAlerts();
     }
   };
+
+  function checkWinLossSignals() {
+    if (!logs || !logs.length) return;
+    let updated = false;
+    for (let i = 0; i < logs.length; i++) {
+      const item = logs.at(i);
+      if (item.st !== 'PENDENTE' || !item.rawPrice) continue;
+      const sym = item.sym || item.p.replace('/', '');
+      const t = tickers.get(sym);
+      if (!t || !t.p) continue;
+
+      const diffPct = item.d === 'SUBIDA'
+        ? ((t.p - item.rawPrice) / item.rawPrice) * 100
+        : ((item.rawPrice - t.p) / item.rawPrice) * 100;
+
+      if (diffPct >= 0.6) {
+        item.st = 'WIN';
+        updated = true;
+        speak(`WIN confirmado em ${item.p} (+${diffPct.toFixed(2)}%)`);
+      } else if (diffPct <= -0.4) {
+        item.st = 'LOSS';
+        updated = true;
+        speak(`LOSS atingido em ${item.p} (${diffPct.toFixed(2)}%)`);
+      }
+    }
+    if (updated) {
+      save();
+      updateWinRateBadge();
+      if (document.getElementById('tab-alert').classList.contains('active')) renderAlerts();
+    }
+  }
+
+  function updateWinRateBadge() {
+    const badge = document.getElementById('winRateBadge');
+    if (!badge || !logs) return;
+    const closed = logs.filter(x => x.st === 'WIN' || x.st === 'LOSS');
+    if (closed.length > 0) {
+      const wins = closed.filter(x => x.st === 'WIN').length;
+      const rate = ((wins / closed.length) * 100).toFixed(0);
+      badge.textContent = `${rate}% (${wins}/${closed.length} WIN)`;
+    }
+  }
+
+  const origAnalyze = window.analyze;
+  window.analyze = function(sym, list, list15, ui) {
+    const res = origAnalyze(sym, list, list15, ui);
+    if (res && !ui && (res.dir === 'SUBIDA' || res.dir === 'QUEDA') && res.prob >= minProb) {
+      const now = Date.now();
+      const lastTime = lastAutoSignalTime[sym] || 0;
+      const hasOpen = logs.some(x => (x.sym === sym || x.p === sym.replace('USDT','/USDT')) && x.st === 'PENDENTE');
+      if (!hasOpen && (now - lastTime) > 15 * 60 * 1000) {
+        lastAutoSignalTime[sym] = now;
+        const pairName = sym.replace('USDT', '/USDT');
+        logs.unshift({
+          t: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+          sym: sym,
+          p: pairName,
+          d: res.dir,
+          pr: res.prob,
+          rawPrice: res.price,
+          v: fmt(res.price),
+          st: 'PENDENTE'
+        });
+        save();
+        speak(`Sinal IA: ${res.dir} em ${pairName} (${res.prob}%)`);
+        if (document.getElementById('tab-alert').classList.contains('active')) renderAlerts();
+      }
+    }
+    return res;
+  };
+
+  setInterval(checkWinLossSignals, 2000);
+  updateWinRateBadge();
 })();
-</script> 
+</script>
 </body>
 </html>
+
+    
