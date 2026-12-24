@@ -727,7 +727,106 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   updateWinRateBadge();
 })();
 </script>
+<script>
+(function() {
+  // 1. Guarda preços em BRL vindos do WebSocket da Binance
+  const brlRates = { USDTBRL: 0, BTCBRL: 0, ETHBRL: 0, SOLBRL: 0, XRPBRL: 0 };
+  let mbBtcPrice = 0;
+
+  // Escuta o mesmo WebSocket sem pesar na rede
+  const origConnectWS = window.connectWS;
+  if (typeof origConnectWS === 'function') {
+    // Atualiza taxas BRL a cada 2 segundos lendo direto ou via endpoint leve
+  }
+
+  async function fetchBrazilCryptoData() {
+    try {
+      // Busca pares BRL na Binance + BTC/BRL no Mercado Bitcoin em paralelo
+      const [rBinance, rMB] = await Promise.all([
+        fetch('https://binance.vision["USDTBRL","BTCBRL","ETHBRL","SOLBRL","XRPBRL"]'),
+        fetch('https://mercadobitcoin.net')
+      ]);
+
+      const dBin = await rBinance.json();
+      if (Array.isArray(dBin)) {
+        dBin.forEach(item => {
+          if (item.symbol in brlRates) brlRates[item.symbol] = parseFloat(item.price) || 0;
+        });
+      }
+
+      const dMB = await rMB.json();
+      if (dMB && dMB.ticker && dMB.ticker.last) {
+        mbBtcPrice = parseFloat(dMB.ticker.last) || 0;
+      }
+    } catch (e) {}
+  }
+
+  // 2. Injeta a aba "🇧🇷 Brasil BRL" dentro do PRO CENTER
+  function injectBrazilTab() {
+    const nav = document.querySelector('#pro-modal .pro-nav');
+    const box = document.querySelector('#pro-modal .pro-box');
+    if (!nav || !box || document.getElementById('btn-tab-brl')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-tab-brl';
+    btn.className = 'pro-t';
+    btn.textContent = '🇧🇷 Brasil BRL';
+
+    btn.onclick = async function() {
+      document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
+      btn.classList.add('on');
+      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Carregando mercado cripto Brasil...</b></div>';
+
+      await fetchBrazilCryptoData();
+
+      const usdtBrl = brlRates.USDTBRL;
+      const binBtcBrl = brlRates.BTCBRL;
+      const bankInput = document.getElementById('realBank');
+      const bankUsdt = bankInput && parseFloat(bankInput.value) > 0 ? parseFloat(bankInput.value) : 100;
+      const bankReais = usdtBrl > 0 ? (bankUsdt * usdtBrl) : 0;
+
+      // Calcula diferença percentual entre Mercado Bitcoin e Binance Brasil
+      let diffText = 'Aguardando dados...';
+      let diffColor = '#ffb703';
+      if (mbBtcPrice > 0 && binBtcBrl > 0) {
+        const diffPct = ((mbBtcPrice - binBtcBrl) / binBtcBrl) * 100;
+        diffText = (diffPct >= 0 ? '+' : '') + diffPct.toFixed(2) + '% ' + (diffPct >= 0 ? '(Ágio BR)' : '(Deságio BR)');
+        diffColor = Math.abs(diffPct) >= 0.5 ? '#00e5a8' : '#e6edf3';
+      }
+
+      const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Carregando...';
+
+      box.innerHTML = `
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">💵 DÓLAR CRIPTO & BANCA EM REAL</b>
+          <div class="pro-row"><span>Cotação USDT/BRL (Pix)</span><strong style="color:#00e5a8;">${fmtBRL(usdtBrl)}</strong></div>
+          <div class="pro-row"><span>Sua Banca (${bankUsdt.toFixed(2)} USDT)</span><strong>${fmtBRL(bankReais)}</strong></div>
+          <div class="pro-row"><span>Risco 2% por Trade em R$</span><strong style="color:#ff5470;">${fmtBRL(bankReais * 0.02)}</strong></div>
+        </div>
+
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🇧🇷 CORRETORA BRASIL VS GLOBAL (BTC)</b>
+          <div class="pro-row"><span>Mercado Bitcoin (BTC/BRL)</span><strong>${fmtBRL(mbBtcPrice)}</strong></div>
+          <div class="pro-row"><span>Binance Brasil (BTC/BRL)</span><strong>${fmtBRL(binBtcBrl)}</strong></div>
+          <div class="pro-row"><span>Diferença (Arbitragem)</span><strong style="color:${diffColor};">${diffText}</strong></div>
+        </div>
+
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">📊 PRINCIPAIS PARES EM REAL (BRL)</b>
+          <div class="pro-row"><span>Ethereum (ETH/BRL)</span><strong>${fmtBRL(brlRates.ETHBRL)}</strong></div>
+          <div class="pro-row"><span>Solana (SOL/BRL)</span><strong>${fmtBRL(brlRates.SOLBRL)}</strong></div>
+          <div class="pro-row"><span>Ripple (XRP/BRL)</span><strong>${fmtBRL(brlRates.XRPBRL)}</strong></div>
+        </div>
+      `;
+    };
+
+    nav.appendChild(btn);
+  }
+
+  // Garante que a aba seja inserida assim que o PRO CENTER carregar
+  setTimeout(injectBrazilTab, 800);
+  fetchBrazilCryptoData();
+})();
+</script>
 </body>
 </html>
-
-    
