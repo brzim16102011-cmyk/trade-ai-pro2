@@ -538,5 +538,124 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   }
 })();
 </script>
+ <script>
+(function() {
+  let audioCtx = null;
+
+  function unlockAndroidAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    } catch (e) {}
+  }
+
+  window.showProBanner = function(msg, type = 'up') {
+    if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
+
+    let banner = document.getElementById('proAlertBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'proAlertBanner';
+      banner.style.cssText = 'position:fixed;top:14px;left:14px;right:14px;z-index:200000;padding:16px;border-radius:12px;font-weight:800;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,0.85);display:flex;justify-content:space-between;align-items:center;font-family:sans-serif;';
+      document.body.appendChild(banner);
+    }
+    banner.style.background = type === 'down' ? '#ff5470' : '#00e5a8';
+    banner.style.color = '#061018';
+    banner.innerHTML = `<span>🚨 ${msg}</span><button onclick="this.parentElement.style.display='none'" style="background:rgba(0,0,0,0.25);border:none;color:#061018;font-weight:800;padding:8px 12px;border-radius:8px;margin-left:12px;cursor:pointer;">OK</button>`;
+    banner.style.display = 'flex';
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('TRADE AI PRO 🚨', { body: msg });
+    }
+  };
+
+  window.playProBeep = function() {
+    if (!audioOn) return;
+    try {
+      unlockAndroidAudio();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.35);
+    } catch (e) {}
+  };
+
+  window.toggleAudio = function() {
+    audioOn = !audioOn;
+    document.getElementById('btnAudio').textContent = audioOn ? 'Som: ON' : 'Som: OFF';
+    if (audioOn) {
+      unlockAndroidAudio();
+      playProBeep();
+      showProBanner('Som, vibração e alertas ativados!', 'up');
+    }
+  };
+
+  window.speak = function(t) {
+    const isDown = t.toLowerCase().includes('queda') || t.toLowerCase().includes('abaixo') || t.toLowerCase().includes('stop');
+    showProBanner(t, isDown ? 'down' : 'up');
+    if (!audioOn) return;
+    playProBeep();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = 'pt-BR';
+      window.speechSynthesis.speak(u);
+    }
+  };
+
+  window.addAlert = function() {
+    unlockAndroidAudio();
+    const s = document.getElementById('alPair').value;
+    const c = document.getElementById('alCond').value;
+    const v = +document.getElementById('alVal').value;
+    if (!v) return;
+    alerts.push({ id: Date.now(), s, c, v });
+    document.getElementById('alVal').value = '';
+    save();
+    renderAlerts();
+    showProBanner(`Alerta salvo: ${s.replace('USDT','/USDT')} ${c==='above'?'acima':'abaixo'} de ${fmt(v)}`, 'up');
+  };
+
+  window.checkAl = function() {
+    if (!alerts || !alerts.length) return;
+    let changed = false;
+    alerts = alerts.filter(a => {
+      const t = tickers.get(a.s);
+      if (!t) return true;
+      const isAbove = a.c === 'above';
+      const hit = isAbove ? t.p >= a.v : t.p <= a.v;
+      if (hit) {
+        changed = true;
+        const pairName = a.s.replace('USDT', '/USDT');
+        const msg = `${pairName} ${isAbove ? 'subiu acima de' : 'caiu abaixo de'} ${fmt(a.v)}`;
+        speak(msg);
+        logs.unshift({
+          t: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+          sym: a.s,
+          p: pairName,
+          d: isAbove ? 'SUBIDA' : 'QUEDA',
+          pr: 100,
+          v: fmt(t.p),
+          st: 'ALVO'
+        });
+        return false;
+      }
+      return true;
+    });
+    if (changed) {
+      save();
+      if (document.getElementById('tab-alert').classList.contains('active')) renderAlerts();
+    }
+  };
+})();
+</script> 
 </body>
 </html>
