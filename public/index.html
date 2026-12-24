@@ -729,93 +729,174 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
 </script>
 <script>
 (function() {
-  const brlRates = { USDTBRL: 0, BTCBRL: 0, ETHBRL: 0, SOLBRL: 0, XRPBRL: 0 };
-  let mbBtcPrice = 0;
+  const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponível';
 
-  async function fetchBrazilCryptoData() {
-    try {
-      const syms = encodeURIComponent('["USDTBRL","BTCBRL","ETHBRL","SOLBRL","XRPBRL"]');
-      const urlBin = 'https://' + 'data-api.binance.vision' + '/api/v3/ticker/price?symbols=' + syms;
-      const rBin = await fetch(urlBin);
-      const dBin = await rBin.json();
-      if (Array.isArray(dBin)) {
-        dBin.forEach(item => {
-          if (item.symbol in brlRates) brlRates[item.symbol] = parseFloat(item.price) || 0;
-        });
-      }
-    } catch (e) {}
-
-    try {
-      const urlMB = 'https://' + 'www.mercadobitcoin.net' + '/api/BTC/ticker/';
-      const rMB = await fetch(urlMB);
-      const dMB = await rMB.json();
-      if (dMB && dMB.ticker && dMB.ticker.last) {
-        mbBtcPrice = parseFloat(dMB.ticker.last) || 0;
-      }
-    } catch (e) {}
+  async function safeJson(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
   }
 
-  function injectBrazilTab() {
+  function injectProApis() {
     const nav = document.querySelector('#pro-modal .pro-nav');
     const box = document.querySelector('#pro-modal .pro-box');
-    if (!nav || !box || document.getElementById('btn-tab-brl')) return;
+    if (!nav || !box || document.getElementById('btn-tab-whales')) return;
 
-    const btn = document.createElement('button');
-    btn.id = 'btn-tab-brl';
-    btn.className = 'pro-t';
-    btn.textContent = '🇧🇷 Brasil BRL';
+    // --- ABA 1: BALEIAS & MACRO (Binance Futures + Fear & Greed + CoinGecko) ---
+    const btnWhales = document.createElement('button');
+    btnWhales.id = 'btn-tab-whales';
+    btnWhales.className = 'pro-t';
+    btnWhales.textContent = '🐋 Baleias & Macro';
 
-    btn.onclick = async function() {
+    btnWhales.onclick = async function() {
       document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
-      btn.classList.add('on');
-      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Atualizando cotações BRL...</b></div>';
+      btnWhales.classList.add('on');
+      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Consultando Binance Futures, Fear & Greed e CoinGecko...</b></div>';
 
-      await fetchBrazilCryptoData();
+      const pair = (typeof selPair !== 'undefined' && selPair) ? selPair : 'BTCUSDT';
+      const uFund = 'https://' + 'https://binance.com' + '/fapi/v1/premiumIndex?symbol=' + pair;
+      const uLS = 'https://' + 'https://binance.com' + '/futures/data/topLongShortAccountRatio?symbol=' + pair + '&period=15m&limit=1';
+      const uFng = 'https://' + 'api.alternative.me' + '/fng/?limit=1';
+      const uGlobal = 'https://' + 'https://coingecko.com' + '/api/v3/global';
 
-      const usdtBrl = brlRates.USDTBRL;
-      const binBtcBrl = brlRates.BTCBRL;
-      const bankInput = document.getElementById('realBank');
-      const bankUsdt = bankInput && parseFloat(bankInput.value) > 0 ? parseFloat(bankInput.value) : 100;
-      const bankReais = usdtBrl > 0 ? (bankUsdt * usdtBrl) : 0;
+      const [rFund, rLS, rFng, rGlobal] = await Promise.allSettled([
+        safeJson(uFund), safeJson(uLS), safeJson(uFng), safeJson(uGlobal)
+      ]);
 
-      let diffText = 'Indisponível no momento';
-      let diffColor = '#ffb703';
-      if (mbBtcPrice > 0 && binBtcBrl > 0) {
-        const diffPct = ((mbBtcPrice - binBtcBrl) / binBtcBrl) * 100;
-        diffText = (diffPct >= 0 ? '+' : '') + diffPct.toFixed(2) + '% ' + (diffPct >= 0 ? '(Ágio BR)' : '(Deságio BR)');
-        diffColor = Math.abs(diffPct) >= 0.5 ? '#00e5a8' : '#e6edf3';
+      // 1. Funding Rate (Binance Futures)
+      let fundTxt = 'Indisponível (Par sem Futuros)', fundCol = '#8b9bb4', fundTip = 'Sem dados';
+      if (rFund.status === 'fulfilled' && rFund.value && rFund.value.lastFundingRate) {
+        const fr = parseFloat(rFund.value.lastFundingRate) * 100;
+        fundTxt = (fr >= 0 ? '+' : '') + fr.toFixed(4) + '%';
+        fundCol = fr > 0.03 ? '#ff5470' : (fr < 0 ? '#00e5a8' : '#e6edf3');
+        fundTip = fr > 0.03 ? '⚠️ Muitos comprados (risco de queda)' : (fr < 0 ? '🔥 Shorts pagando (risco de alta)' : 'Equilibrado');
       }
 
-      const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponível';
+      // 2. Long/Short Ratio Top Traders (Binance Futures)
+      let lsTxt = 'Indisponível', lsCol = '#e6edf3';
+      if (rLS.status === 'fulfilled' && Array.isArray(rLS.value) && rLS.value.length) {
+        const longPct = (parseFloat(rLS.value[0].longAccount) * 100).toFixed(1);
+        const shortPct = (parseFloat(rLS.value[0].shortAccount) * 100).toFixed(1);
+        lsTxt = `${longPct}% Compra / ${shortPct}% Venda`;
+        lsCol = parseFloat(longPct) > 55 ? '#00e5a8' : (parseFloat(shortPct) > 55 ? '#ff5470' : '#ffb703');
+      }
+
+      // 3. Medo e Ganância (Alternative.me)
+      let fngTxt = 'Indisponível', fngCol = '#ffb703';
+      if (rFng.status === 'fulfilled' && rFng.value && rFng.value.data && rFng.value.data[0]) {
+        const val = parseInt(rFng.value.data[0].value, 10);
+        const cls = rFng.value.data[0].value_classification;
+        fngTxt = `${val}/100 (${cls})`;
+        fngCol = val <= 25 ? '#ff5470' : (val >= 75 ? '#00e5a8' : '#ffb703');
+      }
+
+      // 4. Dominância BTC & Mercado Global (CoinGecko)
+      let domTxt = 'Indisponível', mcapTxt = 'Indisponível', mcapCol = '#e6edf3';
+      if (rGlobal.status === 'fulfilled' && rGlobal.value && rGlobal.value.data) {
+        const gd = rGlobal.value.data;
+        if (gd.market_cap_percentage && gd.market_cap_percentage.btc) {
+          domTxt = gd.market_cap_percentage.btc.toFixed(2) + '%';
+        }
+        if (typeof gd.market_cap_change_percentage_24h_usd === 'number') {
+          const chg = gd.market_cap_change_percentage_24h_usd;
+          mcapTxt = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '% (24h)';
+          mcapCol = chg >= 0 ? '#00e5a8' : '#ff5470';
+        }
+      }
 
       box.innerHTML = `
         <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">💵 DÓLAR CRIPTO & BANCA EM REAL</b>
-          <div class="pro-row"><span>Cotação USDT/BRL (Pix)</span><strong style="color:#00e5a8;">${fmtBRL(usdtBrl)}</strong></div>
-          <div class="pro-row"><span>Sua Banca (${bankUsdt.toFixed(2)} USDT)</span><strong>${fmtBRL(bankReais)}</strong></div>
-          <div class="pro-row"><span>Risco 2% por Trade em R$</span><strong style="color:#ff5470;">${fmtBRL(bankReais * 0.02)}</strong></div>
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🐋 BINANCE FUTURES — ${pair.replace('USDT','/USDT')}</b>
+          <div class="pro-row"><span>Funding Rate (Taxa)</span><strong style="color:${fundCol};">${fundTxt}</strong></div>
+          <div class="pro-row"><span>Leitura Funding</span><strong style="color:${fundCol};">${fundTip}</strong></div>
+          <div class="pro-row"><span>Baleias (15m)</span><strong style="color:${lsCol};">${lsTxt}</strong></div>
         </div>
 
         <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🇧🇷 CORRETORA BRASIL VS GLOBAL (BTC)</b>
-          <div class="pro-row"><span>Mercado Bitcoin (BTC/BRL)</span><strong>${fmtBRL(mbBtcPrice)}</strong></div>
-          <div class="pro-row"><span>Binance Brasil (BTC/BRL)</span><strong>${fmtBRL(binBtcBrl)}</strong></div>
-          <div class="pro-row"><span>Diferença (Arbitragem)</span><strong style="color:${diffColor};">${diffText}</strong></div>
-        </div>
-
-        <div class="pro-card">
-          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">📊 PRINCIPAIS PARES EM REAL (BRL)</b>
-          <div class="pro-row"><span>Ethereum (ETH/BRL)</span><strong>${fmtBRL(brlRates.ETHBRL)}</strong></div>
-          <div class="pro-row"><span>Solana (SOL/BRL)</span><strong>${fmtBRL(brlRates.SOLBRL)}</strong></div>
-          <div class="pro-row"><span>Ripple (XRP/BRL)</span><strong>${fmtBRL(brlRates.XRPBRL)}</strong></div>
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🌍 SENTIMENTO & MACRO GLOBAL</b>
+          <div class="pro-row"><span>Medo & Ganância</span><strong style="color:${fngCol};">${fngTxt}</strong></div>
+          <div class="pro-row"><span>Dominância Bitcoin</span><strong>${domTxt}</strong></div>
+          <div class="pro-row"><span>Capitalização Global</span><strong style="color:${mcapCol};">${mcapTxt}</strong></div>
         </div>
       `;
     };
 
-    nav.appendChild(btn);
+    // --- ABA 2: BRASIL BRL (Binance BRL + Mercado Bitcoin v4 + NovaDAX) ---
+    const btnBrl = document.createElement('button');
+    btnBrl.id = 'btn-tab-brl';
+    btnBrl.className = 'pro-t';
+    btnBrl.textContent = '🇧🇷 Brasil BRL';
+
+    btnBrl.onclick = async function() {
+      document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
+      btnBrl.classList.add('on');
+      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Puxando Binance BRL, Mercado Bitcoin e NovaDAX...</b></div>';
+
+      const syms = encodeURIComponent('["USDTBRL","BTCBRL","ETHBRL","SOLBRL"]');
+      const uBin = 'https://' + 'data-api.binance.vision' + '/api/v3/ticker/price?symbols=' + syms;
+      const uMB = 'https://' + 'api.mercadobitcoin.net' + '/api/v4/tickers?symbols=BTC-BRL';
+      const uNova = 'https://' + 'https://novadax.com' + '/v1/market/ticker?symbol=BTC_BRL';
+
+      const [rBin, rMB, rNova] = await Promise.allSettled([
+        safeJson(uBin), safeJson(uMB), safeJson(uNova)
+      ]);
+
+      const brl = { USDTBRL: 0, BTCBRL: 0, ETHBRL: 0, SOLBRL: 0 };
+      if (rBin.status === 'fulfilled' && Array.isArray(rBin.value)) {
+        rBin.value.forEach(x => { if (x.symbol in brl) brl[x.symbol] = parseFloat(x.price) || 0; });
+      }
+
+      let mbPrice = 0;
+      if (rMB.status === 'fulfilled' && Array.isArray(rMB.value) && rMB.value[0]) {
+        mbPrice = parseFloat(rMB.value[0].last) || 0;
+      }
+
+      let novaPrice = 0;
+      if (rNova.status === 'fulfilled' && rNova.value && rNova.value.data) {
+        novaPrice = parseFloat(rNova.value.data.lastPrice) || 0;
+      }
+
+      const bankInput = document.getElementById('realBank');
+      const bankUsdt = bankInput && parseFloat(bankInput.value) > 0 ? parseFloat(bankInput.value) : 100;
+      const bankReais = brl.USDTBRL > 0 ? (bankUsdt * brl.USDTBRL) : 0;
+
+      let arbTxt = 'Aguardando preços', arbCol = '#ffb703';
+      const refBr = mbPrice || novaPrice;
+      if (refBr > 0 && brl.BTCBRL > 0) {
+        const diff = ((refBr - brl.BTCBRL) / brl.BTCBRL) * 100;
+        arbTxt = (diff >= 0 ? '+' : '') + diff.toFixed(2) + '% ' + (diff >= 0 ? '(Mais caro no BR)' : '(Mais barato no BR)');
+        arbCol = Math.abs(diff) >= 0.5 ? '#00e5a8' : '#e6edf3';
+      }
+
+      box.innerHTML = `
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">💵 DÓLAR CRIPTO & BANCA EM R$</b>
+          <div class="pro-row"><span>USDT/BRL (Pix)</span><strong style="color:#00e5a8;">${fmtBRL(brl.USDTBRL)}</strong></div>
+          <div class="pro-row"><span>Sua Banca (${bankUsdt.toFixed(2)} USDT)</span><strong>${fmtBRL(bankReais)}</strong></div>
+          <div class="pro-row"><span>Risco 2% por Trade</span><strong style="color:#ff5470;">${fmtBRL(bankReais * 0.02)}</strong></div>
+        </div>
+
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">🇧🇷 CORRETORAS BRASIL (BTC/BRL)</b>
+          <div class="pro-row"><span>Mercado Bitcoin (v4)</span><strong>${fmtBRL(mbPrice)}</strong></div>
+          <div class="pro-row"><span>NovaDAX Brasil</span><strong>${fmtBRL(novaPrice)}</strong></div>
+          <div class="pro-row"><span>Binance Brasil</span><strong>${fmtBRL(brl.BTCBRL)}</strong></div>
+          <div class="pro-row"><span>Arbitragem BR vs Bin</span><strong style="color:${arbCol};">${arbTxt}</strong></div>
+        </div>
+
+        <div class="pro-card">
+          <b style="display:block;color:#00e5a8;margin-bottom:8px;font-size:13px;">📊 PARES EM REAL (BINANCE)</b>
+          <div class="pro-row"><span>Ethereum (ETH/BRL)</span><strong>${fmtBRL(brl.ETHBRL)}</strong></div>
+          <div class="pro-row"><span>Solana (SOL/BRL)</span><strong>${fmtBRL(brl.SOLBRL)}</strong></div>
+        </div>
+      `;
+    };
+
+    nav.appendChild(btnWhales);
+    nav.appendChild(btnBrl);
   }
 
-  setTimeout(injectBrazilTab, 800);
+  setTimeout(injectProApis, 800);
 })();
 </script>
 </body>
