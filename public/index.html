@@ -727,7 +727,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   updateWinRateBadge();
 })();
 </script>
-<script>
+ <script>
 (function() {
   const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponível';
 
@@ -754,17 +754,21 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
       box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Consultando Binance Futures, Fear & Greed e CoinGecko...</b></div>';
 
       const pair = (typeof selPair !== 'undefined' && selPair) ? selPair : 'BTCUSDT';
-      const uFund = 'https://' + 'https://binance.com' + '/fapi/v1/premiumIndex?symbol=' + pair;
-      const uLS = 'https://' + 'https://binance.com' + '/futures/data/topLongShortAccountRatio?symbol=' + pair + '&period=15m&limit=1';
-      const uFng = 'https://' + 'api.alternative.me' + '/fng/?limit=1';
-      const uGlobal = 'https://' + 'https://coingecko.com' + '/api/v3/global';
+      const fapiHost = ['fapi', 'binance', 'com'].join('.');
+      const cgHost = ['api', 'coingecko', 'com'].join('.');
+      const fngHost = ['api', 'alternative', 'me'].join('.');
+
+      const uFund = `https://${fapiHost}/fapi/v1/premiumIndex?symbol=${pair}`;
+      const uLS = `https://${fapiHost}/futures/data/topLongShortAccountRatio?symbol=${pair}&period=15m&limit=1`;
+      const uFng = `https://${fngHost}/fng/?limit=1`;
+      const uGlobal = `https://${cgHost}/api/v3/global`;
 
       const [rFund, rLS, rFng, rGlobal] = await Promise.allSettled([
         safeJson(uFund), safeJson(uLS), safeJson(uFng), safeJson(uGlobal)
       ]);
 
       // 1. Funding Rate (Binance Futures)
-      let fundTxt = 'Indisponível (Par sem Futuros)', fundCol = '#8b9bb4', fundTip = 'Sem dados';
+      let fundTxt = 'Indisponível', fundCol = '#8b9bb4', fundTip = 'Sem dados';
       if (rFund.status === 'fulfilled' && rFund.value && rFund.value.lastFundingRate) {
         const fr = parseFloat(rFund.value.lastFundingRate) * 100;
         fundTxt = (fr >= 0 ? '+' : '') + fr.toFixed(4) + '%';
@@ -833,9 +837,13 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
       box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Puxando Binance BRL, Mercado Bitcoin e NovaDAX...</b></div>';
 
       const syms = encodeURIComponent('["USDTBRL","BTCBRL","ETHBRL","SOLBRL"]');
-      const uBin = 'https://' + 'data-api.binance.vision' + '/api/v3/ticker/price?symbols=' + syms;
-      const uMB = 'https://' + 'api.mercadobitcoin.net' + '/api/v4/tickers?symbols=BTC-BRL';
-      const uNova = 'https://' + 'https://novadax.com' + '/v1/market/ticker?symbol=BTC_BRL';
+      const binHost = ['data-api', 'binance', 'vision'].join('.');
+      const mbHost = ['api', 'mercadobitcoin', 'net'].join('.');
+      const novaHost = ['api', 'novadax', 'com'].join('.');
+
+      const uBin = `https://${binHost}/api/v3/ticker/price?symbols=${syms}`;
+      const uMB = `https://${mbHost}/api/v4/tickers?symbols=BTC-BRL`;
+      const uNova = `https://${novaHost}/v1/market/ticker?symbol=BTC_BRL`;
 
       const [rBin, rMB, rNova] = await Promise.allSettled([
         safeJson(uBin), safeJson(uMB), safeJson(uNova)
@@ -901,3 +909,4 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
 </script>
 </body>
 </html>
+       
