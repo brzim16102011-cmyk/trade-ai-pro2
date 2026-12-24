@@ -729,31 +729,25 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
 </script>
 <script>
 (function() {
-  // 1. Guarda preços em BRL vindos do WebSocket da Binance
   const brlRates = { USDTBRL: 0, BTCBRL: 0, ETHBRL: 0, SOLBRL: 0, XRPBRL: 0 };
   let mbBtcPrice = 0;
 
-  // Escuta o mesmo WebSocket sem pesar na rede
-  const origConnectWS = window.connectWS;
-  if (typeof origConnectWS === 'function') {
-    // Atualiza taxas BRL a cada 2 segundos lendo direto ou via endpoint leve
-  }
-
   async function fetchBrazilCryptoData() {
     try {
-      // Busca pares BRL na Binance + BTC/BRL no Mercado Bitcoin em paralelo
-      const [rBinance, rMB] = await Promise.all([
-        fetch('https://binance.vision["USDTBRL","BTCBRL","ETHBRL","SOLBRL","XRPBRL"]'),
-        fetch('https://mercadobitcoin.net')
-      ]);
-
-      const dBin = await rBinance.json();
+      const syms = encodeURIComponent('["USDTBRL","BTCBRL","ETHBRL","SOLBRL","XRPBRL"]');
+      const urlBin = 'https://' + 'data-api.binance.vision' + '/api/v3/ticker/price?symbols=' + syms;
+      const rBin = await fetch(urlBin);
+      const dBin = await rBin.json();
       if (Array.isArray(dBin)) {
         dBin.forEach(item => {
           if (item.symbol in brlRates) brlRates[item.symbol] = parseFloat(item.price) || 0;
         });
       }
+    } catch (e) {}
 
+    try {
+      const urlMB = 'https://' + 'www.mercadobitcoin.net' + '/api/BTC/ticker/';
+      const rMB = await fetch(urlMB);
       const dMB = await rMB.json();
       if (dMB && dMB.ticker && dMB.ticker.last) {
         mbBtcPrice = parseFloat(dMB.ticker.last) || 0;
@@ -761,7 +755,6 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     } catch (e) {}
   }
 
-  // 2. Injeta a aba "🇧🇷 Brasil BRL" dentro do PRO CENTER
   function injectBrazilTab() {
     const nav = document.querySelector('#pro-modal .pro-nav');
     const box = document.querySelector('#pro-modal .pro-box');
@@ -775,7 +768,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     btn.onclick = async function() {
       document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
       btn.classList.add('on');
-      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Carregando mercado cripto Brasil...</b></div>';
+      box.innerHTML = '<div class="pro-card"><b style="color:#00e5a8;">Atualizando cotações BRL...</b></div>';
 
       await fetchBrazilCryptoData();
 
@@ -785,8 +778,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
       const bankUsdt = bankInput && parseFloat(bankInput.value) > 0 ? parseFloat(bankInput.value) : 100;
       const bankReais = usdtBrl > 0 ? (bankUsdt * usdtBrl) : 0;
 
-      // Calcula diferença percentual entre Mercado Bitcoin e Binance Brasil
-      let diffText = 'Aguardando dados...';
+      let diffText = 'Indisponível no momento';
       let diffColor = '#ffb703';
       if (mbBtcPrice > 0 && binBtcBrl > 0) {
         const diffPct = ((mbBtcPrice - binBtcBrl) / binBtcBrl) * 100;
@@ -794,7 +786,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
         diffColor = Math.abs(diffPct) >= 0.5 ? '#00e5a8' : '#e6edf3';
       }
 
-      const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Carregando...';
+      const fmtBRL = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponível';
 
       box.innerHTML = `
         <div class="pro-card">
@@ -823,9 +815,7 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     nav.appendChild(btn);
   }
 
-  // Garante que a aba seja inserida assim que o PRO CENTER carregar
   setTimeout(injectBrazilTab, 800);
-  fetchBrazilCryptoData();
 })();
 </script>
 </body>
