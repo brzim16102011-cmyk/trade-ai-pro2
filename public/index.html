@@ -1168,6 +1168,336 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
   setTimeout(setupTabs, 1000); setInterval(cleanText, 700); cleanText(); loadCandles(); connectWS();
 })();
 </script>
+  <style>
+  /* TERMINAL INSTITUCIONAL — UPGRADE VISUAL COMPLETO */
+  :root {
+    --bg-main: #050810;
+    --bg-card: #0b111e;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --accent-green: #00e5a8;
+    --accent-red: #ff4d6d;
+    --accent-orange: #ff6b00;
+  }
+
+  body {
+    background: var(--bg-main) !important;
+    color: #f1f5f9 !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    padding-bottom: 92px !important;
+  }
+
+  /* Topo estilo barra de terminal */
+  header, .hdr, .top {
+    background: rgba(7, 11, 20, 0.94) !important;
+    backdrop-filter: blur(16px) !important;
+    border-bottom: 1px solid rgba(0, 229, 168, 0.2) !important;
+    padding: 12px 16px !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Cards com acabamento de vidro escuro */
+  .tab > div, section, .card, .box {
+    background: linear-gradient(180deg, #0e1626 0%, #090e19 100%) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 16px !important;
+    padding: 16px !important;
+    margin-bottom: 14px !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+  }
+
+  /* Container e Canvas do Gráfico HD */
+  #chart {
+    background: radial-gradient(circle at center, #0c1424 0%, #060a12 100%) !important;
+    border: 1px solid #1e2d45 !important;
+    border-radius: 14px !important;
+    width: 100% !important;
+    height: 270px !important;
+    display: block;
+    touch-action: pan-y;
+  }
+
+  /* Botões de Timeframe (1m, 5m, 15m, 1h) */
+  .tf-btn, [onclick*="selTf"] {
+    background: #111a2d !important;
+    border: 1px solid #1e2d45 !important;
+    color: #94a3b8 !important;
+    padding: 6px 12px !important;
+    border-radius: 8px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+  }
+  .tf-btn.active, [onclick*="selTf"].active {
+    background: rgba(0, 229, 168, 0.15) !important;
+    border-color: var(--accent-green) !important;
+    color: var(--accent-green) !important;
+  }
+
+  /* Tabelas de Mercado */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  table th {
+    color: #64748b !important;
+    font-size: 10px !important;
+    font-weight: 800 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid #1a263b !important;
+  }
+  table tr {
+    transition: background 0.15s ease;
+  }
+  table tr:active {
+    background: rgba(255, 255, 255, 0.04) !important;
+  }
+  table td {
+    padding: 12px 6px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04) !important;
+    font-size: 13px !important;
+  }
+
+  /* Painel de IA e Probabilidade */
+  #iaProb {
+    font-size: 36px !important;
+    font-weight: 900 !important;
+    letter-spacing: -1.5px;
+  }
+  #iaBar {
+    height: 8px !important;
+    border-radius: 99px !important;
+    box-shadow: 0 0 12px currentColor;
+  }
+
+  /* Botões de Ação */
+  .bbnb {
+    background: linear-gradient(135deg, #ff7300 0%, #e04f00 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-weight: 800 !important;
+    box-shadow: 0 4px 14px rgba(255, 107, 0, 0.3) !important;
+  }
+
+  /* Barra Inferior Estilo App Nativo */
+  nav {
+    background: rgba(7, 11, 20, 0.96) !important;
+    backdrop-filter: blur(18px) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    padding: 8px 10px !important;
+  }
+  nav button {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    padding: 9px 6px !important;
+    border-radius: 10px !important;
+    color: #64748b !important;
+  }
+  nav button.active {
+    background: rgba(0, 229, 168, 0.14) !important;
+    color: var(--accent-green) !important;
+    border: 1px solid rgba(0, 229, 168, 0.3) !important;
+  }
+</style>
+
+<script>
+(function() {
+  let crossIdx = -1;
+
+  // MOTOR GRÁFICO HD PROFISSIONAL (RETINA + CROSSHAIR + ETIQUETA DE PREÇO)
+  window.drawChart = function() {
+    const cv = document.getElementById('chart');
+    if (!cv || !candles || candles.length < 2) return;
+
+    const dpr = window.devicePixelRatio || 2;
+    const rect = cv.getBoundingClientRect();
+    const w = rect.width || 360;
+    const h = rect.height || 270;
+
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const chartH = h - 42;
+    const padL = 8;
+    const padR = 76;
+    const padT = 22;
+
+    const highs = candles.map(c => c.h);
+    const lows = candles.map(c => c.l);
+    const max = Math.max(...highs);
+    const min = Math.min(...lows);
+    const rng = (max - min) || 1;
+    const cw = (w - padL - padR) / candles.length;
+
+    const toY = val => padT + ((max - val) / rng) * (chartH - padT);
+
+    // 1. Grade horizontal suave + Escala de Preços à direita
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    ctx.font = '600 10px -apple-system, sans-serif';
+    ctx.fillStyle = '#64748b';
+
+    for (let g = 0; g <= 4; g++) {
+      const y = padT + (chartH - padT) * (g / 4);
+      const val = max - (rng * (g / 4));
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+      ctx.fillText(fmt(val).replace('R$ ', ''), w - padR + 6, y + 3);
+    }
+
+    // Linha divisória da escala lateral
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(w - padR, 0);
+    ctx.lineTo(w - padR, h);
+    ctx.stroke();
+
+    // 2. Volume + Velas Profissionais
+    const maxV = Math.max(...candles.map(c => c.v || 1)) || 1;
+    let maxIdx = 0, minIdx = 0;
+
+    candles.forEach((c, i) => {
+      if (c.h >= candles[maxIdx].h) maxIdx = i;
+      if (c.l <= candles[minIdx].l) minIdx = i;
+
+      const x = padL + i * cw + cw * 0.18;
+      const bw = Math.max(2.5, cw * 0.64);
+      const yH = toY(c.h);
+      const yL = toY(c.l);
+      const yO = toY(c.o);
+      const yC = toY(c.c);
+      const up = c.c >= c.o;
+      const col = up ? '#00e5a8' : '#ff4d6d';
+
+      // Pavio
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x + bw / 2, yH);
+      ctx.lineTo(x + bw / 2, yL);
+      ctx.stroke();
+
+      // Corpo da vela
+      ctx.fillStyle = col;
+      ctx.fillRect(x, Math.min(yO, yC), bw, Math.max(2, Math.abs(yC - yO)));
+
+      // Barra de volume na base
+      const vh = ((c.v || 0) / maxV) * 30;
+      ctx.fillStyle = up ? 'rgba(0, 229, 168, 0.22)' : 'rgba(255, 77, 109, 0.22)';
+      ctx.fillRect(x, h - vh - 4, bw, vh);
+    });
+
+    // 3. Médias Móveis (EMA 9 e EMA 21) suaves
+    const drawEma = (period, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      let started = false;
+      candles.forEach((c, i) => {
+        if (i < period) return;
+        const v = ema(candles.slice(0, i + 1).map(x => x.c), period);
+        const x = padL + i * cw + cw * 0.5;
+        const y = toY(v);
+        if (!started) { ctx.moveTo(x, y); started = true; }
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    drawEma(9, '#38bdf8');
+    drawEma(21, '#f59e0b');
+
+    // 4. Etiquetas de Máxima e Mínima no gráfico
+    ctx.font = 'bold 9px sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    const xMax = Math.min(w - padR - 45, Math.max(padL, padL + maxIdx * cw));
+    const xMin = Math.min(w - padR - 45, Math.max(padL, padL + minIdx * cw));
+    ctx.fillText('MAX ' + fmt(max).replace('R$ ', ''), xMax, Math.max(12, toY(max) - 4));
+    ctx.fillText('MIN ' + fmt(min).replace('R$ ', ''), xMin, Math.min(chartH + 10, toY(min) + 11));
+
+    // 5. Linha de Preço Atual + Etiqueta Destacada na Escala
+    const lastCandle = candles.at(-1);
+    const lastUp = lastCandle.c >= lastCandle.o;
+    const priceCol = lastUp ? '#00e5a8' : '#ff4d6d';
+    const yLast = toY(lastCandle.c);
+
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = priceCol;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, yLast);
+    ctx.lineTo(w - padR, yLast);
+    ctx.stroke();
+    ctx.restore();
+
+    // Caixa colorida com o preço atual à direita
+    ctx.fillStyle = priceCol;
+    ctx.fillRect(w - padR + 2, yLast - 9, padR - 4, 18);
+    ctx.fillStyle = '#050810';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(fmt(lastCandle.c).replace('R$ ', ''), w - padR + 5, yLast + 3.5);
+
+    // 6. Mira Interativa (Crosshair) ao tocar no gráfico
+    if (crossIdx >= 0 && crossIdx < candles.length) {
+      const sc = candles[crossIdx];
+      const cx = padL + crossIdx * cw + cw * 0.5;
+      const cy = toY(sc.c);
+
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+      ctx.moveTo(padL, cy); ctx.lineTo(w - padR, cy);
+      ctx.stroke();
+      ctx.restore();
+
+      // Barra OHLC no topo do gráfico
+      ctx.fillStyle = 'rgba(11, 17, 30, 0.9)';
+      ctx.fillRect(padL, 2, w - padR - padL, 16);
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(`A:${fmt(sc.o).replace('R$ ','')}  M:${fmt(sc.h).replace('R$ ','')}  m:${fmt(sc.l).replace('R$ ','')}  F:${fmt(sc.c).replace('R$ ','')}`, padL + 4, 13);
+    }
+  };
+
+  // Eventos de toque no gráfico para inspecionar velas
+  function attachChartTouch() {
+    const cv = document.getElementById('chart');
+    if (!cv || cv.__touchBound) return;
+    cv.__touchBound = true;
+
+    const handleMove = e => {
+      if (!candles || !candles.length) return;
+      const rect = cv.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const x = clientX - rect.left;
+      const chartW = rect.width - 84;
+      const idx = Math.floor(((x - 8) / chartW) * candles.length);
+      crossIdx = Math.max(0, Math.min(candles.length - 1, idx));
+      drawChart();
+    };
+
+    cv.addEventListener('touchstart', handleMove, { passive: true });
+    cv.addEventListener('touchmove', handleMove, { passive: true });
+    cv.addEventListener('mousemove', handleMove);
+    cv.addEventListener('touchend', () => { setTimeout(() => { crossIdx = -1; drawChart(); }, 2500); });
+  }
+
+  setTimeout(() => { attachChartTouch(); drawChart(); }, 600);
+})();
+</script>
 </body>
 </html>
 
