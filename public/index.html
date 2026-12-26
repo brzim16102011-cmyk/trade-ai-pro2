@@ -1024,25 +1024,17 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
 (function() {
   const mbHost = ['api', 'mercadobitcoin', 'net'].join('.');
   const mbWebHost = ['www', 'mercadobitcoin', 'com', 'br'].join('.');
-
-  // 1. Bloqueia qualquer tentativa antiga de conexão com servidores da Binance
+  const bybitHost = ['api', 'bybit', 'com'].join('.');
+  const aweHost = ['economia', 'awesomeapi', 'com', 'br'].join('.');
   const origFetch = window.fetch;
+
   window.fetch = function(url, opts) {
-    if (typeof url === 'string' && url.toLowerCase().includes('binance')) {
-      return Promise.reject(new Error('Conexao Binance desativada'));
+    if (typeof url === 'string' && url.includes('binance.vision')) {
+      return Promise.reject(new Error('Desativado'));
     }
     return origFetch.apply(this, arguments);
   };
 
-  const OrigWS = window.WebSocket;
-  window.WebSocket = function(url, protocols) {
-    if (typeof url === 'string' && url.toLowerCase().includes('binance')) {
-      return { close: function(){}, send: function(){} };
-    }
-    return new OrigWS(url, protocols);
-  };
-
-  // 2. Formata todos os valores para Real Brasileiro (R$)
   window.fmt = function(v) {
     const num = parseFloat(v);
     if (isNaN(num) || num === 0) return 'R$ 0,00';
@@ -1052,61 +1044,38 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     });
   };
 
-  // 3. Direciona todos os botões de negociação para o Mercado Bitcoin (BRL)
   window.openBinance = function(sym) {
     const base = sym.replace('USDT', '').replace('BRL', '').replace('-BRL', '');
-    window.open(`https://${mbWebHost}/negociacoes/${base}`, '_blank');
+    window.open('https://' + mbWebHost + '/negociacoes/' + base, '_blank');
   };
 
   function toMbSymbol(sym) {
-    const base = sym.replace('USDT', '').replace('BRL', '');
-    return `${base}-BRL`;
+    return sym.replace('USDT', '').replace('BRL', '') + '-BRL';
   }
 
   function getMbResolution(tf) {
-    const map = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1d' };
-    return map[tf] || '15m';
+    return ({ '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h' })[tf] || '15m';
   }
 
-  // 4. Carrega gráficos e velas exclusivamente do Mercado Bitcoin API v4
   window.loadCandles = async function() {
     const mbSym = toMbSymbol(selPair);
     const now = Math.floor(Date.now() / 1000);
     const resMain = getMbResolution(selTf);
-    const fromMain = now - (60 * 60 * 24);
-    const from15 = now - (60 * 60 * 12);
-
-    const urlMain = `https://${mbHost}/api/v4/candles?symbol=${mbSym}&resolution=${resMain}&from=${fromMain}&to=${now}`;
-    const url15 = `https://${mbHost}/api/v4/candles?symbol=${mbSym}&resolution=15m&from=${from15}&to=${now}`;
-
     try {
-      const [r, r15] = await Promise.all([origFetch(urlMain), origFetch(url15)]);
-      const d = await r.json();
-      const d15 = await r15.json();
-
+      const [r, r15] = await Promise.all([
+        origFetch('https://' + mbHost + '/api/v4/candles?symbol=' + mbSym + '&resolution=' + resMain + '&from=' + (now - 86400) + '&to=' + now),
+        origFetch('https://' + mbHost + '/api/v4/candles?symbol=' + mbSym + '&resolution=15m&from=' + (now - 43200) + '&to=' + now)
+      ]);
+      const d = await r.json(), d15 = await r15.json();
       if (d && Array.isArray(d.c) && d15 && Array.isArray(d15.c)) {
         candles = d.c.slice(-55).map((_, i) => {
           const idx = d.c.length - Math.min(55, d.c.length) + i;
-          return {
-            o: parseFloat(d.o[idx]),
-            h: parseFloat(d.h[idx]),
-            l: parseFloat(d.l[idx]),
-            c: parseFloat(d.c[idx]),
-            v: parseFloat(d.v[idx] || 0)
-          };
+          return { o: +d.o[idx], h: +d.h[idx], l: +d.l[idx], c: +d.c[idx], v: +(d.v[idx] || 0) };
         });
-
         candles15 = d15.c.slice(-35).map((_, i) => {
           const idx = d15.c.length - Math.min(35, d15.c.length) + i;
-          return {
-            o: parseFloat(d15.o[idx]),
-            h: parseFloat(d15.h[idx]),
-            l: parseFloat(d15.l[idx]),
-            c: parseFloat(d15.c[idx]),
-            v: parseFloat(d15.v[idx] || 0)
-          };
+          return { o: +d15.o[idx], h: +d15.h[idx], l: +d15.l[idx], c: +d15.c[idx], v: +(d15.v[idx] || 0) };
         });
-
         if (typeof drawChart === 'function') drawChart();
         if (typeof analyze === 'function') analyze(selPair, candles, candles15, true);
         if (typeof calcRealRisk === 'function') calcRealRisk();
@@ -1114,119 +1083,278 @@ loadCandles();connectWS();scan();syncServerSignals();setInterval(scan,25000);set
     } catch (e) {}
   };
 
-  // 5. Atualiza preços em tempo real exclusivamente pelo Mercado Bitcoin
   window.connectWS = function() {
-    const dot = document.getElementById('connDot');
-    const txt = document.getElementById('connText');
+    const dot = document.getElementById('connDot'), txt = document.getElementById('connText');
     if (dot) dot.className = 'dot ok';
     if (txt) txt.textContent = 'Mercado Bitcoin BRL';
 
     async function pollMbTickers() {
       try {
-        const mbSyms = PAIRS.map(toMbSymbol).join(',');
-        const url = `https://${mbHost}/api/v4/tickers?symbols=${mbSyms}`;
-        const r = await origFetch(url);
+        const r = await origFetch('https://' + mbHost + '/api/v4/tickers?symbols=' + PAIRS.map(toMbSymbol).join(','));
         const data = await r.json();
-
         if (Array.isArray(data)) {
           data.forEach(item => {
             const internalSym = item.pair.replace('-BRL', 'USDT');
-            const last = parseFloat(item.last) || 0;
-            const open = parseFloat(item.open) || last;
-            const vol = parseFloat(item.vol) * last || 0;
-            const pct = open > 0 ? ((last - open) / open) * 100 : 0;
-
-            tickers.set(internalSym, { s: internalSym, p: last, pct: pct, v: vol });
+            const last = parseFloat(item.last) || 0, open = parseFloat(item.open) || last;
+            tickers.set(internalSym, { s: internalSym, p: last, pct: open > 0 ? ((last - open) / open) * 100 : 0, v: (parseFloat(item.vol) * last) || 0 });
           });
-
           if (typeof updateUI === 'function') updateUI();
           if (typeof checkAl === 'function') checkAl();
           if (typeof checkAutoSim === 'function') checkAutoSim();
-          if (document.getElementById('tab-sim')?.classList.contains('active')) {
-            if (typeof calcRealRisk === 'function') calcRealRisk();
-            if (typeof renderSim === 'function') renderSim();
-          }
-          cleanAllBinanceTexts();
-        }
-      } catch (e) {
-        if (dot) dot.className = 'dot err';
-        if (txt) txt.textContent = 'Reconectando MB...';
-      }
-    }
-
-    pollMbTickers();
-    setInterval(pollMbTickers, 3500);
-  };
-
-  // 6. Scanner rodando 100% nas velas BRL do Mercado Bitcoin
-  window.scan = async function() {
-    const now = Math.floor(Date.now() / 1000);
-    const from5 = now - (60 * 60 * 6);
-    const from15 = now - (60 * 60 * 12);
-    let h = '';
-
-    for (const s of PAIRS) {
-      try {
-        const mbSym = toMbSymbol(s);
-        const [r5, r15] = await Promise.all([
-          origFetch(`https://${mbHost}/api/v4/candles?symbol=${mbSym}&resolution=5m&from=${from5}&to=${now}`),
-          origFetch(`https://${mbHost}/api/v4/candles?symbol=${mbSym}&resolution=15m&from=${from15}&to=${now}`)
-        ]);
-        const d5 = await r5.json();
-        const d15 = await r15.json();
-
-        if (d5 && Array.isArray(d5.c) && d15 && Array.isArray(d15.c)) {
-          const list5 = d5.c.slice(-40).map((_, i) => {
-            const idx = d5.c.length - Math.min(40, d5.c.length) + i;
-            return { o: +d5.o[idx], h: +d5.h[idx], l: +d5.l[idx], c: +d5.c[idx] };
-          });
-          const list15 = d15.c.slice(-35).map((_, i) => {
-            const idx = d15.c.length - Math.min(35, d15.c.length) + i;
-            return { o: +d15.o[idx], h: +d15.h[idx], l: +d15.l[idx], c: +d15.c[idx] };
-          });
-
-          const res = analyze(s, list5, list15, false);
-          if (res) {
-            const label = s.replace('USDT', '/BRL');
-            h += `<div class="item"><div onclick="selectPair('${s}');switchTab('dash')" style="flex:1;cursor:pointer"><strong>${label}</strong><div class="muted" style="font-size:11px">${fmt(res.price)}</div></div><div style="text-align:right"><span class="badge ${res.dir==='AGUARDAR'||res.dir==='NEUTRO'?'':(res.up?'up':'down')}">${res.dir}</span><div style="font-weight:700">${res.prob}%</div></div><button class="bbnb" style="padding:6px 8px;font-size:11px" onclick="openBinance('${s}')">Mercado BTC</button></div>`;
-          }
         }
       } catch (e) {}
     }
+    pollMbTickers();
+    setInterval(pollMbTickers, 3500);
+  };
+<script>
+(function() {
+  const mbHost = ['api', 'mercadobitcoin', 'net'].join('.');
+  const mbWebHost = ['www', 'mercadobitcoin', 'com', 'br'].join('.');
+  const bybitHost = ['api', 'bybit', 'com'].join('.');
+  const aweHost = ['economia', 'awesomeapi', 'com', 'br'].join('.');
+  const origFetch = window.fetch;
 
-    const listEl = document.getElementById('scannerList');
-    if (h && listEl) listEl.innerHTML = h;
-    cleanAllBinanceTexts();
+  window.fetch = function(url, opts) {
+    if (typeof url === 'string' && url.includes('binance.vision')) {
+      return Promise.reject(new Error('Desativado'));
+    }
+    return origFetch.apply(this, arguments);
   };
 
-  // 7. Varre e apaga qualquer texto "Binance" ou "USDT" que sobrar na interface
+  window.fmt = function(v) {
+    const num = parseFloat(v);
+    if (isNaN(num) || num === 0) return 'R$ 0,00';
+    return 'R$ ' + num.toLocaleString('pt-BR', {
+      minimumFractionDigits: num < 1 ? 4 : 2,
+      maximumFractionDigits: num < 1 ? 4 : 2
+    });
+  };
+
+  window.openBinance = function(sym) {
+    const base = sym.replace('USDT', '').replace('BRL', '').replace('-BRL', '');
+    window.open('https://' + mbWebHost + '/negociacoes/' + base, '_blank');
+  };
+
+  function toMbSymbol(sym) {
+    return sym.replace('USDT', '').replace('BRL', '') + '-BRL';
+  }
+
+  function getMbResolution(tf) {
+    return ({ '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h' })[tf] || '15m';
+  }
+
+  window.loadCandles = async function() {
+    const mbSym = toMbSymbol(selPair);
+    const now = Math.floor(Date.now() / 1000);
+    const resMain = getMbResolution(selTf);
+    try {
+      const [r, r15] = await Promise.all([
+        origFetch('https://' + mbHost + '/api/v4/candles?symbol=' + mbSym + '&resolution=' + resMain + '&from=' + (now - 86400) + '&to=' + now),
+        origFetch('https://' + mbHost + '/api/v4/candles?symbol=' + mbSym + '&resolution=15m&from=' + (now - 43200) + '&to=' + now)
+      ]);
+      const d = await r.json(), d15 = await r15.json();
+      if (d && Array.isArray(d.c) && d15 && Array.isArray(d15.c)) {
+        candles = d.c.slice(-55).map((_, i) => {
+          const idx = d.c.length - Math.min(55, d.c.length) + i;
+          return { o: +d.o[idx], h: +d.h[idx], l: +d.l[idx], c: +d.c[idx], v: +(d.v[idx] || 0) };
+        });
+        candles15 = d15.c.slice(-35).map((_, i) => {
+          const idx = d15.c.length - Math.min(35, d15.c.length) + i;
+          return { o: +d15.o[idx], h: +d15.h[idx], l: +d15.l[idx], c: +d15.c[idx], v: +(d15.v[idx] || 0) };
+        });
+        if (typeof drawChart === 'function') drawChart();
+        if (typeof analyze === 'function') analyze(selPair, candles, candles15, true);
+        if (typeof calcRealRisk === 'function') calcRealRisk();
+      }
+    } catch (e) {}
+  };
+
+  window.connectWS = function() {
+    const dot = document.getElementById('connDot'), txt = document.getElementById('connText');
+    if (dot) dot.className = 'dot ok';
+    if (txt) txt.textContent = 'Mercado Bitcoin BRL';
+
+    async function pollMbTickers() {
+      try {
+        const r = await origFetch('https://' + mbHost + '/api/v4/tickers?symbols=' + PAIRS.map(toMbSymbol).join(','));
+        const data = await r.json();
+        if (Array.isArray(data)) {
+          data.forEach(item => {
+            const internalSym = item.pair.replace('-BRL', 'USDT');
+            const last = parseFloat(item.last) || 0, open = parseFloat(item.open) || last;
+            tickers.set(internalSym, { s: internalSym, p: last, pct: open > 0 ? ((last - open) / open) * 100 : 0, v: (parseFloat(item.vol) * last) || 0 });
+          });
+          if (typeof updateUI === 'function') updateUI();
+          if (typeof checkAl === 'function') checkAl();
+          if (typeof checkAutoSim === 'function') checkAutoSim();
+        }
+      } catch (e) {}
+    }
+    pollMbTickers();
+    setInterval(pollMbTickers, 3500);
+  };
+  function makeRow(label, val, color) {
+    const d = document.createElement('div');
+    d.className = 'pro-row';
+    const s = document.createElement('span');
+    s.textContent = label;
+    const b = document.createElement('strong');
+    b.textContent = val;
+    if (color) b.style.color = color;
+    d.appendChild(s);
+    d.appendChild(b);
+    return d;
+  }
+
+  function makeCard(title) {
+    const c = document.createElement('div');
+    c.className = 'pro-card';
+    const b = document.createElement('b');
+    b.style.cssText = 'display:block;color:#00e5a8;margin-bottom:8px;font-size:13px';
+    b.textContent = title;
+    c.appendChild(b);
+    return c;
+  }
+
+  function wireUpProTabs() {
+    const box = document.querySelector('#pro-modal .pro-box');
+    const btnWhales = document.getElementById('btn-tab-whales');
+    const btnBrl = document.getElementById('btn-tab-brl');
+
+    if (btnWhales && box) {
+      btnWhales.onclick = async function() {
+        document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
+        btnWhales.classList.add('on');
+        box.innerHTML = '';
+        box.appendChild(makeCard('Consultando Bybit Futures, Fear & Greed e CoinGecko...'));
+
+        const pair = (typeof selPair !== 'undefined' && selPair) ? selPair : 'BTCUSDT';
+        const fngHost = ['api', 'alternative', 'me'].join('.');
+        const cgHost = ['api', 'coingecko', 'com'].join('.');
+
+        const [rBybit, rLS, rFng, rGlobal] = await Promise.allSettled([
+          origFetch('https://' + bybitHost + '/v5/market/tickers?category=linear&symbol=' + pair).then(r => r.json()),
+          origFetch('https://' + bybitHost + '/v5/market/account-ratio?category=linear&symbol=' + pair + '&period=15min&limit=1').then(r => r.json()),
+          origFetch('https://' + fngHost + '/fng/?limit=1').then(r => r.json()),
+          origFetch('https://' + cgHost + '/api/v3/global').then(r => r.json())
+        ]);
+
+        let fundTxt = 'Indisponivel', fundCol = '#8b9bb4', fundTip = 'Sem dados';
+        if (rBybit.status === 'fulfilled' && rBybit.value?.result?.list?.[0]?.fundingRate) {
+          const fr = parseFloat(rBybit.value.result.list[0].fundingRate) * 100;
+          fundTxt = (fr >= 0 ? '+' : '') + fr.toFixed(4) + '%';
+          fundCol = fr > 0.03 ? '#ff4d6d' : (fr < 0 ? '#00e5a8' : '#e6edf3');
+          fundTip = fr > 0.03 ? 'Muitos comprados (risco de queda)' : (fr < 0 ? 'Shorts pagando (risco de alta)' : 'Equilibrado');
+        }
+
+        let lsTxt = 'Indisponivel', lsCol = '#e6edf3';
+        if (rLS.status === 'fulfilled' && rLS.value?.result?.list?.[0]) {
+          const item = rLS.value.result.list[0];
+          const longPct = (parseFloat(item.buyRatio) * 100).toFixed(1);
+          const shortPct = (parseFloat(item.sellRatio) * 100).toFixed(1);
+          lsTxt = longPct + '% Compra / ' + shortPct + '% Venda';
+          lsCol = parseFloat(longPct) > 55 ? '#00e5a8' : (parseFloat(shortPct) > 55 ? '#ff4d6d' : '#ffb703');
+        }
+
+        let fngTxt = 'Indisponivel', fngCol = '#ffb703';
+        if (rFng.status === 'fulfilled' && rFng.value?.data?.[0]) {
+          const val = parseInt(rFng.value.data[0].value, 10);
+          fngTxt = val + '/100 (' + rFng.value.data[0].value_classification + ')';
+          fngCol = val <= 25 ? '#ff4d6d' : (val >= 75 ? '#00e5a8' : '#ffb703');
+        }
+
+        let domTxt = 'Indisponivel', mcapTxt = 'Indisponivel', mcapCol = '#e6edf3';
+        if (rGlobal.status === 'fulfilled' && rGlobal.value?.data) {
+          const gd = rGlobal.value.data;
+          if (gd.market_cap_percentage?.btc) domTxt = gd.market_cap_percentage.btc.toFixed(2) + '%';
+          if (typeof gd.market_cap_change_percentage_24h_usd === 'number') {
+            const chg = gd.market_cap_change_percentage_24h_usd;
+            mcapTxt = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '% (24h)';
+            mcapCol = chg >= 0 ? '#00e5a8' : '#ff4d6d';
+          }
+        }
+
+        box.innerHTML = '';
+        const c1 = makeCard('FUTUROS E BALEIAS - ' + pair.replace('USDT', '/BRL'));
+        c1.appendChild(makeRow('Funding Rate (Taxa)', fundTxt, fundCol));
+        c1.appendChild(makeRow('Leitura Funding', fundTip, fundCol));
+        c1.appendChild(makeRow('Baleias (15m)', lsTxt, lsCol));
+
+        const c2 = makeCard('SENTIMENTO E MACRO GLOBAL');
+        c2.appendChild(makeRow('Medo e Ganancia', fngTxt, fngCol));
+        c2.appendChild(makeRow('Dominancia Bitcoin', domTxt));
+        c2.appendChild(makeRow('Capitalizacao Global', mcapTxt, mcapCol));
+
+        box.appendChild(c1);
+        box.appendChild(c2);
+      };
+    }
+
+    if (btnBrl && box) {
+      btnBrl.onclick = async function() {
+        document.querySelectorAll('#pro-modal .pro-t').forEach(x => x.classList.remove('on'));
+        btnBrl.classList.add('on');
+        box.innerHTML = '';
+        box.appendChild(makeCard('Puxando cotacoes ao vivo do Mercado Bitcoin...'));
+
+        const [rMB, rUsd] = await Promise.allSettled([
+          origFetch('https://' + mbHost + '/api/v4/tickers?symbols=USDT-BRL,BTC-BRL,ETH-BRL,SOL-BRL,XRP-BRL').then(r => r.json()),
+          origFetch('https://' + aweHost + '/last/USD-BRL').then(r => r.json())
+        ]);
+
+        const prices = { 'USDT-BRL': 0, 'BTC-BRL': 0, 'ETH-BRL': 0, 'SOL-BRL': 0, 'XRP-BRL': 0 };
+        if (rMB.status === 'fulfilled' && Array.isArray(rMB.value)) {
+          rMB.value.forEach(x => { if (x.pair in prices) prices[x.pair] = parseFloat(x.last) || 0; });
+        }
+
+        let usdComercial = 0;
+        if (rUsd.status === 'fulfilled' && rUsd.value?.USDBRL?.bid) {
+          usdComercial = parseFloat(rUsd.value.USDBRL.bid) || 0;
+        }
+
+        const bankInput = document.getElementById('realBank');
+        const bankBrl = bankInput && parseFloat(bankInput.value) > 0 ? parseFloat(bankInput.value) : 100;
+        const fmtR = v => v > 0 ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'Indisponivel';
+
+        box.innerHTML = '';
+        const c1 = makeCard('DOLAR E GESTAO DA SUA BANCA (R$)');
+        c1.appendChild(makeRow('Dolar Cripto (USDT/BRL)', fmtR(prices['USDT-BRL']), '#00e5a8'));
+        c1.appendChild(makeRow('Dolar Comercial (BCB)', fmtR(usdComercial)));
+        c1.appendChild(makeRow('Sua Banca Atual', fmtR(bankBrl)));
+        c1.appendChild(makeRow('Risco Max. 2% por Trade', fmtR(bankBrl * 0.02), '#ff4d6d'));
+
+        const c2 = makeCard('MERCADO BITCOIN AO VIVO (BRL)');
+        c2.appendChild(makeRow('Bitcoin (BTC/BRL)', fmtR(prices['BTC-BRL'])));
+        c2.appendChild(makeRow('Ethereum (ETH/BRL)', fmtR(prices['ETH-BRL'])));
+        c2.appendChild(makeRow('Solana (SOL/BRL)', fmtR(prices['SOL-BRL'])));
+        c2.appendChild(makeRow('Ripple (XRP/BRL)', fmtR(prices['XRP-BRL'])));
+
+        box.appendChild(c1);
+        box.appendChild(c2);
+      };
+    }
+  }
+
   function cleanAllBinanceTexts() {
     document.querySelectorAll('.bbnb').forEach(btn => {
-      if (btn.textContent.toLowerCase().includes('binance')) {
-        btn.textContent = 'Mercado BTC';
-      }
+      if (btn.textContent.toLowerCase().includes('binance')) btn.textContent = 'Mercado BTC';
     });
-
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
     let node;
     while ((node = walker.nextNode())) {
       if (node.parentElement && ['SCRIPT', 'STYLE'].includes(node.parentElement.tagName)) continue;
-      if (node.nodeValue.includes('Binance')) {
-        node.nodeValue = node.nodeValue.replace(/Binance/g, 'Mercado Bitcoin');
-      }
-      if (node.nodeValue.includes('USDT')) {
-        node.nodeValue = node.nodeValue.replace(/USDT/g, 'BRL');
-      }
+      if (node.nodeValue.includes('Binance')) node.nodeValue = node.nodeValue.replace(/Binance/g, 'Mercado Bitcoin');
+      if (node.nodeValue.includes('USDT')) node.nodeValue = node.nodeValue.replace(/USDT/g, 'BRL');
     }
   }
 
+  setTimeout(wireUpProTabs, 1000);
   setInterval(cleanAllBinanceTexts, 800);
   cleanAllBinanceTexts();
   loadCandles();
   connectWS();
-  scan();
 })();
 </script>
-
 </body>
 </html>
